@@ -13,26 +13,39 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+      - name: Scope (documentation-only changes skip the heavy steps)
+        id: scope
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: sh scripts/ci-scope.sh
       - name: Set up Rust
+        if: steps.scope.outputs.code == 'true'
         uses: dtolnay/rust-toolchain@stable
       - name: Cache loom-gate
+        if: steps.scope.outputs.code == 'true'
         uses: actions/cache@v6
         with:
           path: '~/.cargo/bin/loom-gate'
           key: 'loom-gate-${{ runner.os }}-${{ vars.LOOM_GATE_REF || ''v0.2.0'' }}'
       - name: Install loom-gate
+        if: steps.scope.outputs.code == 'true'
         run: |
           command -v loom-gate >/dev/null || cargo install --locked --git https://github.com/yasuomaidana/dendrite-rag-rs --tag "${{ vars.LOOM_GATE_REF || 'v0.2.0' }}" loom-gate
       - name: 'Gate: loc'
+        if: steps.scope.outputs.code == 'true'
         run: |
           loom-gate loc --format github
       - name: 'Gate: clones'
+        if: steps.scope.outputs.code == 'true'
         run: |
           loom-gate clones --format github
       - name: 'Gate: complexity'
+        if: steps.scope.outputs.code == 'true'
         run: |
           loom-gate complexity --format github
       - name: 'Gate: structure'
+        if: steps.scope.outputs.code == 'true'
         run: |
           loom-gate structure --format github
   release-refs:
@@ -49,19 +62,29 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+      - name: Scope (documentation-only changes skip the heavy steps)
+        id: scope
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: sh scripts/ci-scope.sh
       - name: Set up Go
+        if: steps.scope.outputs.code == 'true'
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: true
       - name: Lint (golangci-lint, cyclomatic and cognitive limits from the directives)
+        if: steps.scope.outputs.code == 'true'
         uses: golangci/golangci-lint-action@v9
         with:
           version: latest
       - name: Test (race detector, coverage profile)
+        if: steps.scope.outputs.code == 'true'
         run: |
           go test -race -coverprofile=coverage.out -covermode=atomic ./...
       - name: 'Gate: coverage (>= 100%)'
+        if: steps.scope.outputs.code == 'true'
         run: |
           total=$(go tool cover -func=coverage.out | awk '/^total:/ {sub("%","",$3); print $3}')
           echo "Total statement coverage: ${total}%"
