@@ -15,13 +15,21 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the technical specification
 | `pkg/mcphttp` | complete: serves a registry over the MCP streamable-HTTP transport (go-sdk); tested against the client in both response modes; 100% test coverage |
 | `pkg/jetbrains` | complete: reverse IDE client, merge-safe MCP registration with per-synapse scopes, run configurations; 100% test coverage |
 | `pkg/polyglot/contract` | complete: cross-language IPC contract drift monitor; 100% test coverage |
+| `pkg/testhub` | new: the `synapse-test` endpoint. It starts the pinned `@playwright/mcp` (0.0.86, headless, `--snapshot-mode none` unless snapshots are asked for) as a stdio child, lists its tools as `playwright_*` and forwards calls unchanged; `testhub_status` says which children run. One browser lease per working copy, with acquire/release events. k6 is not proxied (grafana/mcp-k6 is AGPL-3.0 and needs an xk6 build): Dendrite runs the k6 CLI itself. 100% test coverage |
 | `pkg/mcpserver` | the server core, its types and the host-neutral helpers (result and schema builders, `FilterTools`, the probe harness). The tool implementations (about 11,000 lines) stay in the Dendrite control repository: they import its Plane, RAG and environment packages, and the hub never imports the control repository |
 
 ## Build and test
 
 ```bash
 go build ./... && go vet ./... && go test ./... -cover
+go test -tags integration ./pkg/testhub   # starts the pinned @playwright/mcp through npx and opens a local page
 ```
+
+The first headless browser launch can take longer than the stdio transport's default 30-second call timeout: hosts call the Playwright tools with a context that carries a longer deadline.
+
+### Upgrading the pinned test servers
+
+`testhub.UpgradeCheck(ctx, nil)` compares each pin in `pkg/testhub/manifest.go` with `npm view <package> version` and reports `latest` and `current` per package. To upgrade, change the version in `manifest.go` and run the integration test.
 
 See [CHANGELOG.md](CHANGELOG.md) for what each release contains.
 
