@@ -1,0 +1,8 @@
+{"link": {"file_id": "f1", "page_id": "p1", "frame_id": "b1"}, "id": "b1", "name": "Button", "type": "frame",
+ "x": 0, "y": 0, "width": 120, "height": 40,
+ "layout": {"type": "flex", "direction": "row", "align": "center", "column_gap": 8, "padding": [8, 16, 8, 16]},
+ "tokens": {"fill": "color.action"},
+ "layers": [
+   {"id": "g1", "name": "content", "type": "group", "x": 16, "y": 8, "width": 88, "height": 24, "layers": [
+     {"id": "i1", "name": "icon", "type": "path", "x": 0, "y": 0, "width": 24, "height": 24},
+     {"id": "t1", "name": "label", "type": "text", "x": 32, "y": 0, "width": 56, "height": 24, "text": "Save"}]}]}

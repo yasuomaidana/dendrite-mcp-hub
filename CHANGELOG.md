@@ -4,6 +4,9 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+- `pkg/penpot`: a host-neutral, read-only Penpot port and the tools `penpot_files`, `penpot_pages`, `penpot_tokens`, `penpot_tokens_css`, `penpot_components`, `penpot_frames`, `penpot_frame` and `penpot_export_svg`. Answers have a size limit, an unconfigured or unreachable Penpot is a tool error, and the host's secrets are removed from errors (DMCP-2).
+
 ## [0.2.0] - 2026-11-26
 
 ### Changed
