@@ -29,6 +29,7 @@
   - Zero-touch IDE toolset provisioning (`SetupJetBrainsToolset` generating `.ai/mcp/mcp.json`, `~/.ai/mcp/mcp.json`, `.idea/runConfigurations/*.xml`, and `.idea/tools/External_Tools.xml`).
 - **Cross-Language Schema & IPC Contract Drift Monitor (`pkg/polyglot/contract`)**:
   - Contract drift detection across Go, Rust, Python, and TypeScript schemas (`ContractMonitor.VerifyContracts`, `dendrite_contract_drift_check`) and automatic JetBrains IDE diagnostic navigation (`NotifyIDE`).
+- **Penpot tools (`pkg/penpot`, DMCP-2)**: the read-only `penpot_*` tools, the host-neutral `Port` they call, and design tokens to CSS. The host implements the port; the Penpot RPC client stays in `dendrite-control`.
 - **Upstream MCP proxy (`pkg/upstream`, DMCP-43)**: re-exports the tools of external MCP servers (stdio, streamable HTTP); the official Penpot MCP server is an entry that is off by default. Only the proxy to the official Penpot MCP server belongs here. The Penpot component parser and token diff (`pkg/ui/penpot`) and the Canvas bridge (`pkg/personalcontext/canvas`) stay in `dendrite-control`: they import its environment, Plane service and tracker packages, and this module must not import `dendrite-control`. The parser is moving onto the `dendrite-core-rs` AST (`ast.component_props`, DCORE-30, DEN-897).
 - **Upstream & Domain MCP Servers (Planned / In Extraction)**:
   - **Artifact & Package Publisher MCP (`pkg/mcp/publisher`, `internal/mcp/publisher`)**: Topological workspace publishing (`Cargo.toml`, `package.json`, `pyproject.toml`, Go tags), dry-run SemVer guard, secret-isolated execution gate, and `dendrite_publisher_*` tools (`DEN-091`, `DEN-092`, `DEN-093` — *planned / `To Do`*).
@@ -57,6 +58,7 @@
    - `pkg/mcpclient`: `Client`, `NewClient`, `Transport`, `HTTPTransport`, `StdioTransport`, `StreamableHTTPTransport`.
    - `pkg/mcphttp`: `Handler`, `Options`.
    - `pkg/jetbrains` (re-exports the client types):  `Client`, `NewClient`, `Transport`, `HTTPTransport`, `StdioTransport`, `Bridge`, `NewBridge`, `SetupJetBrainsToolset`, `SetupOptions`, `SetupResult`, `MCPConfig`.
+   - `pkg/penpot`: `Port`, `Register`, `Options`, `CSS`, the design types and `ErrNotConfigured`, `ErrUnreachable`, `ErrNotFound`.
    - `pkg/polyglot/contract`: `ContractMonitor`, `NewContractMonitor`, `SchemaContract`, `DriftViolation`.
 2. **MCP JSON-RPC 2.0 Stdio & HTTP Endpoints**:
    - Standard MCP `2024-11-05` methods (`initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`) over `os.Stdin`/`os.Stdout` (invoked via `dendrite mcp serve`) and planned SSE/HTTP proxy endpoints for upstream MCP aggregation.
