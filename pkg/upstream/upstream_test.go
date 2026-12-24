@@ -338,3 +338,22 @@ func TestSecretsInTheURLAreNotShown(t *testing.T) {
 		}
 	}
 }
+
+// Some servers report a failure as an ordinary text: an agent would take it for a result.
+func TestAFailureWrittenAsTextIsAToolError(t *testing.T) {
+	const failure = "http answers "
+	url := httpServer(t).URL
+	srv, _ := hub(t, upstream.Entry{Name: "plain", URL: url}, upstream.Entry{Name: "marked", URL: url, FailurePrefix: failure})
+	if res := run(t, srv, "plain_where"); res.IsError {
+		t.Errorf("without a prefix the answer is passed on: %+v", res)
+	}
+	if res := run(t, srv, "marked_where"); !res.IsError || res.Content[0].Text != failure+"agent" {
+		t.Errorf("marked_where = %+v, want its own text as an error", res)
+	}
+	if res := run(t, srv, "marked_picture"); res.IsError {
+		t.Errorf("another answer is no failure: %+v", res)
+	}
+	if got := upstream.OfficialPenpot().FailurePrefix; got != "Tool execution failed: " {
+		t.Errorf("prefix of the official server = %q", got)
+	}
+}

@@ -19,16 +19,24 @@ type Entry struct {
 	Args    []string `json:"args,omitempty"`
 	// URL is the MCP endpoint. Its credentials and query, which can carry a key, are left out of every message.
 	URL string `json:"url,omitempty"`
+	// FailurePrefix is for a server that reports a failed call as an ordinary text answer: a text that starts
+	// with it is returned as a tool error.
+	FailurePrefix string `json:"failure_prefix,omitempty"`
 	// Disabled entries are listed in the status and never contacted or started.
 	Disabled bool `json:"disabled,omitempty"`
 }
 
+// OfficialPenpotPackage is the npm package of Penpot's own MCP server at the version the entry is tested with
+// (go test -tags penpotlive ./pkg/upstream). It is the only place that names the version.
+const OfficialPenpotPackage = "@penpot/mcp@2.15.4"
+
 // OfficialPenpot is Penpot's own MCP server (npm @penpot/mcp) at its default local address. It is disabled: it
 // only works while a person keeps a browser tab open with the Penpot plugin connected, so no automated path may
 // depend on it (docs/adr/0001-penpot-mcp-deployment.md). A host opts in by clearing Disabled. Its name keeps
-// its tools apart from the hub's own penpot_* set.
+// its tools apart from the hub's own penpot_* set. The server answers a failed call, such as one without that
+// browser tab, with an ordinary text, which FailurePrefix turns into a tool error.
 func OfficialPenpot() Entry {
-	return Entry{Name: "official_penpot", URL: "http://localhost:4401/mcp", Disabled: true}
+	return Entry{Name: "official_penpot", URL: "http://localhost:4401/mcp", FailurePrefix: "Tool execution failed: ", Disabled: true}
 }
 
 // check says what is wrong with the entry's address; the message never quotes the URL.

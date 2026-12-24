@@ -22,6 +22,7 @@ const pingTimeout = 3 * time.Second
 type Proxy struct {
 	server    *mcpserver.Server
 	upstreams []*upstream
+	cleanup   sync.WaitGroup // transports of failed entries that are still closing
 }
 
 // upstream is one entry and its connection. It does not change after Register returns.
@@ -36,7 +37,8 @@ type upstream struct {
 
 // Register connects to every enabled entry, all at the same time, and adds their tools and the status tool to
 // srv. It does not fail: an entry that is invalid, down or silent has no tools and the status says why. A tool
-// srv already has is never replaced. ctx bounds the connecting only. An upstream that was down, or that
+// srv already has is never replaced. ctx bounds the connecting only: Register returns when it ends, and an entry
+// that did not answer by then is stopped in the background, which Close waits for. An upstream that was down, or that
 // restarts later, is picked up by registering again, not by itself.
 func Register(ctx context.Context, srv *mcpserver.Server, statusTool string, entries ...Entry) *Proxy {
 	p := &Proxy{server: srv}
@@ -47,7 +49,7 @@ func Register(ctx context.Context, srv *mcpserver.Server, statusTool string, ent
 	}
 	p.each(func(_ int, u *upstream) {
 		if u.err == nil && !u.Disabled {
-			u.connect(ctx, srv.Info())
+			p.connect(ctx, u)
 		}
 	})
 	mcpserver.AddTool(srv, statusTool, "Which upstream servers are running, and why the others are not",
@@ -85,20 +87,25 @@ func (p *Proxy) each(fn func(i int, u *upstream)) {
 	wg.Wait()
 }
 
-// connect opens the upstream and lists its tools; on failure it cleans up and records why.
-func (u *upstream) connect(ctx context.Context, hub mcpserver.ServerInfo) {
+// connect opens the upstream and lists its tools; on failure it records why and cleans up without waiting.
+func (p *Proxy) connect(ctx context.Context, u *upstream) {
 	transport, err := u.open()
 	if err != nil {
 		u.err = err
 		return
 	}
+	hub := p.server.Info()
 	client, _ := mcpclient.NewClient(transport, mcpclient.WithClientInfo(hub.Name, hub.Version))
 	if _, err = client.Connect(ctx); err == nil {
 		u.tools, err = client.ListTools(ctx)
 	}
 	if err != nil {
 		u.err = err
-		_ = transport.Close()
+		p.cleanup.Add(1)
+		go func() {
+			defer p.cleanup.Done()
+			_ = transport.Close()
+		}()
 		return
 	}
 	u.client = client
@@ -127,6 +134,7 @@ func (u *upstream) forward(tool string) mcpserver.ToolHandler {
 		for _, c := range res.Content {
 			out.Content = append(out.Content, mcpserver.ContentItem(c))
 		}
+		out.IsError = u.FailurePrefix != "" && len(out.Content) > 0 && strings.HasPrefix(out.Content[0].Text, u.FailurePrefix)
 		return out, nil
 	}
 }
@@ -167,8 +175,9 @@ func (u *upstream) state(ctx context.Context) string {
 	return ok
 }
 
-// Close disconnects every upstream, stops the child processes and returns what failed.
+// Close disconnects every upstream, stops the child processes, waits until they are gone and returns what failed.
 func (p *Proxy) Close() error {
+	defer p.cleanup.Wait()
 	errs := make([]error, len(p.upstreams))
 	p.each(func(i int, u *upstream) {
 		if u.client == nil {
