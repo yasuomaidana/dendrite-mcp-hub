@@ -71,35 +71,29 @@ type tool struct {
 
 var tools = []tool{
 	{"penpot_files", "List the Penpot design files that can be read", nil, []string{"query", "offset"},
-		func(ctx context.Context, port Port, r request) (string, error) {
-			files, err := port.Files(ctx)
-			return list(files, err, r, func(f File) string { return f.Name })
-		}},
+		listed(func(ctx context.Context, port Port, _ request) ([]File, error) { return port.Files(ctx) },
+			func(f File) string { return f.Name })},
 	{"penpot_pages", "List the pages of a Penpot design file", []string{"file_id"}, []string{"query", "offset"},
-		func(ctx context.Context, port Port, r request) (string, error) {
-			pages, err := port.Pages(ctx, r.FileID)
-			return list(pages, err, r, func(p Page) string { return p.Name })
-		}},
+		listed(func(ctx context.Context, port Port, r request) ([]Page, error) { return port.Pages(ctx, r.FileID) },
+			func(p Page) string { return p.Name })},
 	{"penpot_tokens", "List the design tokens of a Penpot file: name, type, value and set", []string{"file_id"}, []string{"query", "offset"},
-		func(ctx context.Context, port Port, r request) (string, error) {
-			tokens, err := port.Tokens(ctx, r.FileID)
-			return list(tokens, err, r, func(t Token) string { return t.Name })
-		}},
+		listed(func(ctx context.Context, port Port, r request) ([]Token, error) { return port.Tokens(ctx, r.FileID) },
+			func(t Token) string { return t.Name })},
 	{"penpot_tokens_css", "Render the design tokens of a Penpot file as CSS custom properties", []string{"file_id"}, nil,
 		func(ctx context.Context, port Port, r request) (string, error) {
 			tokens, err := port.Tokens(ctx, r.FileID)
 			return whole(CSS(tokens), err, r, "read the tokens in parts with penpot_tokens")
 		}},
 	{"penpot_components", "List the library components of a Penpot file with their variant properties", []string{"file_id"}, []string{"query", "offset"},
-		func(ctx context.Context, port Port, r request) (string, error) {
-			components, err := port.Components(ctx, r.FileID)
-			return list(components, err, r, func(c Component) string { return c.Path + "/" + c.Name })
-		}},
+		listed(func(ctx context.Context, port Port, r request) ([]Component, error) {
+			return port.Components(ctx, r.FileID)
+		},
+			func(c Component) string { return c.Path + "/" + c.Name })},
 	{"penpot_frames", "List the frames (boards) of a Penpot file or of one page, without their layers", []string{"file_id"}, []string{"page_id", "query", "offset"},
-		func(ctx context.Context, port Port, r request) (string, error) {
-			frames, err := port.Frames(ctx, r.FileID, r.PageID)
-			return list(frames, err, r, func(f Frame) string { return f.Name })
-		}},
+		listed(func(ctx context.Context, port Port, r request) ([]Frame, error) {
+			return port.Frames(ctx, r.FileID, r.PageID)
+		},
+			func(f Frame) string { return f.Name })},
 	{"penpot_frame", "Read the layout specification of one Penpot frame: sizes, layout, applied tokens and layers", []string{"file_id", "page_id", "frame_id"}, []string{"depth"},
 		func(ctx context.Context, port Port, r request) (string, error) {
 			frame, err := port.Frame(ctx, r.Link)
@@ -113,6 +107,14 @@ var tools = []tool{
 			svg, err := port.ExportSVG(ctx, r.Link)
 			return whole(svg, err, r, "export a smaller frame inside it")
 		}},
+}
+
+// listed runs a tool that reads a list; name is the text of an item that the query looks in.
+func listed[T any](read func(context.Context, Port, request) ([]T, error), name func(T) string) func(context.Context, Port, request) (string, error) {
+	return func(ctx context.Context, port Port, r request) (string, error) {
+		items, err := read(ctx, port, r)
+		return list(items, err, r, name)
+	}
 }
 
 // handler checks the arguments, runs the tool with a deadline and turns every failure into a tool error.

@@ -22,6 +22,7 @@ var (
 	expression   = regexp.MustCompile(`^` + operand + `(?:\s*[-+*/]\s*` + operand + `)*$`)
 	firstOperand = regexp.MustCompile(`^` + operand)
 	nextOperand  = regexp.MustCompile(`^\s*([-+*/])\s*(` + operand + `)`)
+	quoted       = regexp.MustCompile(`"[^"]*"|'[^']*'`)
 	// nestedReference is a reference inside parentheses, such as "({a} + 1) * 2" or "rgba({a}, 0.5)".
 	nestedReference = regexp.MustCompile(`\([^)]*\{`)
 )
@@ -182,25 +183,20 @@ func plain(value string) bool {
 	if strings.ContainsAny(value, ";{}<\\\r\n\f") || strings.Contains(value, "/*") || strings.Contains(value, "*/") {
 		return false
 	}
-	depth, quote := 0, rune(0)
+	value = quoted.ReplaceAllString(value, "")
+	depth := 0
 	for _, r := range value {
-		switch {
-		case quote != 0:
-			if r == quote {
-				quote = 0
-			}
-		case r == '"' || r == '\'':
-			quote = r
-		case r == '(':
+		switch r {
+		case '(':
 			depth++
-		case r == ')':
+		case ')':
 			depth--
 		}
 		if depth < 0 {
 			return false
 		}
 	}
-	return depth == 0 && quote == 0
+	return depth == 0 && !strings.ContainsAny(value, `"'`)
 }
 
 // property is the custom property of a token name, or "" when the name has no letter or digit.
