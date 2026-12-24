@@ -1,0 +1,8 @@
+[
+  {"id": "c1", "name": "Button", "path": "Forms", "link": {"file_id": "f1", "page_id": "p1", "frame_id": "b1"},
+   "props": [{"name": "variant", "values": ["ghost", "primary"]}],
+   "variants": [
+     {"id": "c1a", "frame_id": "b1a", "values": {"variant": "primary"}},
+     {"id": "c1b", "frame_id": "b1b", "values": {"variant": "ghost"}}]},
+  {"id": "c2", "name": "Card", "description": "Holds one item"}
+]

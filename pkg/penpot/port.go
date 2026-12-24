@@ -26,8 +26,8 @@ type Port interface {
 	// Pages lists the pages of a file.
 	Pages(ctx context.Context, fileID string) ([]Page, error)
 	// Tokens lists the design tokens of a file in token-set order. The host resolves precedence: the definition
-	// in the last active set wins and is the only one listed for its name. When no set is active Penpot applies
-	// none of them, so every definition is listed and a name may appear once for each set.
+	// in the last active set wins and is the only one listed for its name. When no active set defines a name,
+	// every definition of it is listed, once for each set.
 	Tokens(ctx context.Context, fileID string) ([]Token, error)
 	// Components lists the library components of a file, one entry for all variants of a component.
 	Components(ctx context.Context, fileID string) ([]Component, error)
@@ -100,7 +100,8 @@ type Component struct {
 
 // Prop is a variant property, such as "state" with the values "default" and "hover".
 type Prop struct {
-	Name   string   `json:"name"`
+	Name string `json:"name"`
+	// Values are sorted.
 	Values []string `json:"values"`
 }
 

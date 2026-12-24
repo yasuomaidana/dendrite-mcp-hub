@@ -28,7 +28,7 @@ var (
 
 // CSS renders tokens as custom properties on :root, sorted by name. A token named "color.brand" becomes
 // --color-brand, a reference becomes var(), arithmetic becomes calc(), and each field of a composite token gets
-// its own property. When a name is listed more than once (Port.Tokens: no set is active) the first definition wins, as
+// its own property. When a name is listed more than once (Port.Tokens: no active set defines it) the first definition wins, as
 // it does for aliases. Tokens that have no faithful CSS form are left out and listed in comments with the reason.
 // The same tokens always give the same text.
 func CSS(tokens []Token) string {

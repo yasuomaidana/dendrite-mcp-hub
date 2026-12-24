@@ -16,6 +16,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the technical specification
 | `pkg/jetbrains` | complete: reverse IDE client, merge-safe MCP registration with per-synapse scopes, run configurations; 100% test coverage |
 | `pkg/polyglot/contract` | complete: cross-language IPC contract drift monitor; 100% test coverage |
 | `pkg/testhub` | new: the `synapse-test` endpoint. It starts the pinned `@playwright/mcp` (0.0.86, headless, `--snapshot-mode none` unless snapshots are asked for) as a stdio child, lists its tools as `playwright_*` and forwards calls unchanged; `testhub_status` says which children run. One browser lease per working copy, with acquire/release events. k6 is not proxied (grafana/mcp-k6 is AGPL-3.0 and needs an xk6 build): Dendrite runs the k6 CLI itself. 100% test coverage |
+| `pkg/penpot` | new: read-only `penpot_*` tools (files, pages, tokens, tokens as CSS, components, frames, one frame's layout, SVG export) over a host-neutral `Port` that the host implements on the Penpot RPC API. No host implements it in this repository, so it is tested against a local HTTP server, not against Penpot. 100% test coverage |
 | `pkg/mcpserver` | the server core, its types and the host-neutral helpers (result and schema builders, `FilterTools`, the probe harness). The tool implementations (about 11,000 lines) stay in the Dendrite control repository: they import its Plane, RAG and environment packages, and the hub never imports the control repository |
 
 ## Build and test

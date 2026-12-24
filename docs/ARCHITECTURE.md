@@ -74,6 +74,26 @@ Detects interface drift between a canonical schema and the data models that impl
 4. **Comparison:** `CompareSchemas` / `CompareAll` produce `DriftViolation`s: `FIELD_MISSING`, `TYPE_MISMATCH`, `SERIALIZATION_TAG_MISMATCH` and `OPTIONALITY_MISMATCH`, each with the file and language. They are collected in a `DriftReport`.
 5. **IDE notification:** `NotifyIDE(report)` opens each violating file at the offending declaration through the JetBrains bridge.
 
+## 3b. Penpot tools: `pkg/penpot` (DMCP-2)
+
+An agent reads a design without a browser (decision: [ADR 0001](adr/0001-penpot-mcp-deployment.md), point 2). The package has no Penpot client: the host implements `Port` over the Penpot RPC API and calls `penpot.Register(srv, port, Options{MaxBytes, Timeout, Secrets})`.
+
+| Tool | Arguments (optional ones in brackets) | Answer |
+|---|---|---|
+| `penpot_files` | `[query, offset]` | the design files |
+| `penpot_pages` | `file_id [query, offset]` | the pages of a file |
+| `penpot_tokens` | `file_id [query, offset]` | the design tokens |
+| `penpot_tokens_css` | `file_id` | the tokens as CSS custom properties |
+| `penpot_components` | `file_id [query, offset]` | the components, each with all its variants |
+| `penpot_frames` | `file_id [page_id, query, offset]` | the frames (boards), without layers |
+| `penpot_frame` | `file_id, page_id, frame_id [depth]` | the layout specification of one frame |
+| `penpot_export_svg` | `file_id, page_id, frame_id` | the frame as SVG |
+
+- **Types:** file, page, token, component, frame and link mean the same as in the control repository's Penpot design types (`docs/specs/penpot/README.md` there). The host resolves token precedence.
+- **Size:** an answer is compact and at most `MaxBytes` (32 KiB). A list stops there and gives `next_offset`; a frame loses its deepest layers first and counts them in `omitted_layers`; CSS and SVG are of no use in parts, so they are refused with advice.
+- **Failures** are tool errors, never protocol errors, so the hub keeps serving. A nil port or `ErrNotConfigured`, `ErrUnreachable` (also any network error or timeout) and `ErrNotFound` each say what to do next. Texts in `Options.Secrets` are removed from every error; the host passes its access token there.
+- **Tokens to CSS** (`penpot.CSS`): `color.brand` becomes `--color-brand`, `{color.base}` becomes `var(--color-base)`, arithmetic becomes `calc()`, bare lengths get `px` and rotations `deg`, and each field of a composite token gets its own property. The output is sorted. A token without a faithful CSS form (no value, unknown reference, unsupported expression, a value that would leave its declaration, a property name that is already taken) is listed in a comment with the reason.
+
 ## 4. Design constraints
 
 - Standard library only for the protocol core. No global state, so several servers can coexist in one process.
