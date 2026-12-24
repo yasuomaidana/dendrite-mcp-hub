@@ -4,15 +4,24 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-24
+
 ### Added
-- `pkg/upstream`: a generic proxy for external MCP servers (stdio and streamable HTTP) with a status tool; the official Penpot MCP server is a known entry, disabled by default. `pkg/testhub` runs on it, and its status now also reports a child that stopped after the start (DMCP-43).
-- `pkg/penpot`: a host-neutral, read-only Penpot port and the tools `penpot_files`, `penpot_pages`, `penpot_tokens`, `penpot_tokens_css`, `penpot_components`, `penpot_frames`, `penpot_frame` and `penpot_export_svg`. Answers have a size limit, an unconfigured or unreachable Penpot is a tool error, and the host's secrets are removed from errors (DMCP-2).
+- `pkg/upstream`: a generic proxy for external MCP servers (stdio and streamable HTTP) with a status tool; the official Penpot MCP server is a known entry, disabled by default (DMCP-43).
+- `pkg/testhub`: the `synapse-test` endpoint, built on `pkg/upstream`. It starts the pinned `@playwright/mcp` 0.0.86 headless, lists its tools as `playwright_*` and reports its children, also one that stopped after the start, with `testhub_status`. `Leases` gives one browser per working copy, and `UpgradeCheck` compares the pin with npm (DMCP-41, DMCP-43).
+- `pkg/penpot`: a host-neutral, read-only Penpot port and the tools `penpot_files`, `penpot_pages`, `penpot_tokens`, `penpot_tokens_css`, `penpot_components`, `penpot_frames`, `penpot_frame` and `penpot_export_svg`. Answers have a size limit, an unconfigured or unreachable Penpot is a tool error, and the host's secrets are removed from errors (DMCP-2). The host implements the port; this module contains no implementation of it.
+- `penpot.ErrNeedsSession`: a host says with it that Penpot wants a signed-in session (DMCP-43).
 - Live tests with the build tag `penpotlive`: the `penpot_*` tools against a running Penpot, and the pinned official Penpot MCP server behind `pkg/upstream` (DMCP-43).
-- `penpot.ErrNeedsSession`: a host says with it that Penpot wants a signed-in session, as its exporter does (DMCP-43).
+
+### Changed
+- `pkg/mcpclient`: on Unix a stdio server runs in its own process group, so Ctrl-C in a terminal no longer reaches it directly; it stops when the client is closed (DMCP-43).
+- CI: a pull request that only adds or edits Markdown or licence files skips the heavy steps; every job still starts and reports (#12).
 
 ### Fixed
-- `pkg/penpot`: a token that refers to another token with the same CSS property no longer declares the property twice, and bare numbers of `borderWidth` tokens and of shadow offsets, blur and spread get `px` (DMCP-43).
-- `pkg/mcpclient`: closing a stdio server also stops what it started. Behind a wrapper such as `npx` the real server kept running, and `Close` waited for it (DMCP-43).
+- `pkg/mcpclient`: closing a stdio server also stops what it started (on Unix). Behind a wrapper such as `npx` the real server kept running, and `Close` waited for it (DMCP-43).
+
+### Known limits
+- `penpot_export_svg` needs a signed-in Penpot session. With only an access token, Penpot's exporter (checked with 2.18.3) refuses, and the tool returns a clear error that says so and points to `penpot_frame`, provided that the host reports the refusal as `ErrNeedsSession` (DMCP-43).
 
 ## [0.2.0] - 2026-11-26
 
