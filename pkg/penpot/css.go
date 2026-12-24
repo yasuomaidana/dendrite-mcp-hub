@@ -8,11 +8,13 @@ import (
 	"unicode"
 )
 
-// bareUnits names the token types whose value is a number, with the unit a bare number gets.
+// bareUnits names the token types and the fields of composite tokens whose value is a number, with the unit a
+// bare number gets. Penpot 2.18 exports the plural and "border" spellings.
 var bareUnits = map[string]string{
+	"border-width": "px", "offset-x": "px", "offset-y": "px", "blur": "px", "spread": "px",
 	"border-radius": "px", "dimension": "px", "dimensions": "px", "sizing": "px", "spacing": "px", "stroke-width": "px",
 	"font-size": "px", "font-sizes": "px", "letter-spacing": "px", "rotation": "deg",
-	"number": "", "opacity": "", "font-weight": "", "font-weights": "", "line-height": "",
+	"number": "", "opacity": "", "font-weight": "", "font-weights": "", "line-height": "", "line-heights": "",
 }
 
 const operand = `(?:\{[^{}]+\}|-?(?:\d+\.?\d*|\.\d+)[a-z%]*)`
@@ -96,14 +98,17 @@ func (b *cssBuilder) declare(t Token) ([]string, error) {
 	}
 	var lines []string
 	for _, prop := range sortedKeys(values) {
-		if other, taken := b.owner[prop]; taken {
-			return nil, fmt.Errorf("%s is already taken by %q", prop, other)
-		}
 		value, err := b.value(values[prop][0], strings.TrimSpace(values[prop][1]))
 		if err != nil {
 			return nil, err
 		}
 		lines = append(lines, "  "+prop+": "+value+";\n")
+	}
+	// Only now: value may have added a token that t refers to, and that token may have taken a property of t.
+	for _, prop := range sortedKeys(values) {
+		if other, taken := b.owner[prop]; taken {
+			return nil, fmt.Errorf("%s is already taken by %q", prop, other)
+		}
 	}
 	for prop := range values {
 		b.owner[prop] = t.Name
