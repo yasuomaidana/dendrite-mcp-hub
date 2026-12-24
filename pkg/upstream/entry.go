@@ -1,0 +1,70 @@
+// Package upstream proxies external MCP servers: it connects to each configured entry over stdio or streamable
+// HTTP, lists the entry's tools on a hub server as <entry name>_<tool> and forwards calls to them. An entry that
+// is down never stops the hub; a status tool says which entries answer and why the others do not.
+package upstream
+
+import (
+	"errors"
+	"net/url"
+	"strings"
+
+	"github.com/yasuomaidana/dendrite-mcp-hub/pkg/mcpclient"
+)
+
+// Entry is one external MCP server. It has either a Command (stdio child) or a URL (streamable HTTP).
+type Entry struct {
+	// Name is the prefix of the entry's tools and its key in the status.
+	Name    string   `json:"name"`
+	Command string   `json:"command,omitempty"`
+	Args    []string `json:"args,omitempty"`
+	// URL is the MCP endpoint. Its credentials and query, which can carry a key, are left out of every message.
+	URL string `json:"url,omitempty"`
+	// Disabled entries are listed in the status and never contacted or started.
+	Disabled bool `json:"disabled,omitempty"`
+}
+
+// OfficialPenpot is Penpot's own MCP server (npm @penpot/mcp) at its default local address. It is disabled: it
+// only works while a person keeps a browser tab open with the Penpot plugin connected, so no automated path may
+// depend on it (docs/adr/0001-penpot-mcp-deployment.md). A host opts in by clearing Disabled. Its name keeps
+// its tools apart from the hub's own penpot_* set.
+func OfficialPenpot() Entry {
+	return Entry{Name: "official_penpot", URL: "http://localhost:4401/mcp", Disabled: true}
+}
+
+// check says what is wrong with the entry's address; the message never quotes the URL.
+func (e Entry) check() error {
+	if (e.Command == "") == (e.URL == "") {
+		return errors.New("the entry needs either a command or a url")
+	}
+	if e.URL == "" {
+		return nil
+	}
+	if u, err := url.Parse(e.URL); err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return errors.New("the url is not a valid http or https address")
+	}
+	return nil
+}
+
+// open starts the child process, or prepares the HTTP transport, which connects on first use.
+func (e Entry) open() (mcpclient.Transport, error) {
+	if e.URL != "" {
+		return mcpclient.NewStreamableHTTPTransport(e.URL, nil), nil
+	}
+	return mcpclient.NewStdioTransport(e.Command, e.Args...)
+}
+
+// explain is err as text without the credentials and the query of the entry's URL.
+func (e Entry) explain(err error) string {
+	msg := err.Error()
+	u, perr := url.Parse(e.URL)
+	if perr != nil || e.URL == "" {
+		return msg
+	}
+	if u.User != nil {
+		msg = strings.ReplaceAll(msg, u.User.String()+"@", "")
+	}
+	if u.RawQuery != "" {
+		msg = strings.ReplaceAll(msg, "?"+u.RawQuery, "")
+	}
+	return msg
+}

@@ -4,6 +4,9 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+- `pkg/upstream`: a generic proxy for external MCP servers (stdio and streamable HTTP) with a status tool; the official Penpot MCP server is a known entry, disabled by default. `pkg/testhub` runs on it, and its status now also reports a child that stopped after the start (DMCP-43).
+
 ## [0.2.0] - 2026-11-26
 
 ### Changed

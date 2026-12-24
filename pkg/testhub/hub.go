@@ -2,12 +2,10 @@ package testhub
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"sort"
 
-	"github.com/yasuomaidana/dendrite-mcp-hub/pkg/mcpclient"
 	"github.com/yasuomaidana/dendrite-mcp-hub/pkg/mcpserver"
+	"github.com/yasuomaidana/dendrite-mcp-hub/pkg/upstream"
 )
 
 // ServerName is the endpoint's name in initialize.
@@ -23,85 +21,25 @@ type Child struct {
 	Args    []string
 }
 
-// Hub is the synapse-test endpoint and the children it proxies.
+// Hub is the synapse-test endpoint and the children it proxies through pkg/upstream.
 type Hub struct {
-	server  *mcpserver.Server
-	clients []*mcpclient.Client
-	status  map[string]string
+	server *mcpserver.Server
+	proxy  *upstream.Proxy
 }
 
 // Start starts every child and registers its tools. A child that cannot start or list its tools does not stop
 // the hub: its tools are absent and StatusTool says why.
 func Start(ctx context.Context, children ...Child) *Hub {
-	h := &Hub{server: mcpserver.NewServer(mcpserver.ServerConfig{Name: ServerName}), status: map[string]string{}}
+	entries := make([]upstream.Entry, 0, len(children))
 	for _, c := range children {
-		n, err := h.attach(ctx, c)
-		if err != nil {
-			h.status[c.Prefix] = "unavailable: " + err.Error()
-			continue
-		}
-		h.status[c.Prefix] = fmt.Sprintf("ok: %d tools", n)
+		entries = append(entries, upstream.Entry{Name: c.Prefix, Command: c.Command, Args: c.Args})
 	}
-	mcpserver.AddTool(h.server, StatusTool, "Which upstream test servers are running, and why the others are not",
-		mcpserver.PropsSchema(map[string]interface{}{}), h.statusTool)
-	return h
+	server := mcpserver.NewServer(mcpserver.ServerConfig{Name: ServerName})
+	return &Hub{server: server, proxy: upstream.Register(ctx, server, StatusTool, entries...)}
 }
 
-// attach starts one child, connects and registers its tools; it returns how many.
-func (h *Hub) attach(ctx context.Context, c Child) (int, error) {
-	transport, err := mcpclient.NewStdioTransport(c.Command, c.Args...)
-	if err != nil {
-		return 0, err
-	}
-	client, _ := mcpclient.NewClient(transport, mcpclient.WithClientInfo(ServerName, mcpserver.DefaultVersion))
-	tools, err := connect(ctx, client)
-	if err != nil {
-		_ = client.Disconnect()
-		_ = transport.Close()
-		return 0, err
-	}
-	h.clients = append(h.clients, client)
-	for _, t := range tools {
-		h.server.RegisterTool(mcpserver.Tool{Name: c.Prefix + "_" + t.Name, Description: t.Description, InputSchema: t.InputSchema},
-			forward(client, t.Name))
-	}
-	return len(tools), nil
-}
-
-func connect(ctx context.Context, client *mcpclient.Client) ([]mcpclient.Tool, error) {
-	if _, err := client.Connect(ctx); err != nil {
-		return nil, err
-	}
-	return client.ListTools(ctx)
-}
-
-// forward calls name on the child and returns its answer unchanged.
-func forward(client *mcpclient.Client, name string) mcpserver.ToolHandler {
-	return func(ctx context.Context, args map[string]interface{}) (*mcpserver.CallToolResult, error) {
-		res, err := client.CallTool(ctx, name, args)
-		if err != nil {
-			return mcpserver.ErrorResult("%s: %v", name, err), nil
-		}
-		out := &mcpserver.CallToolResult{IsError: res.IsError}
-		for _, c := range res.Content {
-			out.Content = append(out.Content, mcpserver.ContentItem{Type: c.Type, Text: c.Text, Data: c.Data, MimeType: c.MimeType})
-		}
-		return out, nil
-	}
-}
-
-func (h *Hub) statusTool(context.Context, map[string]interface{}) (*mcpserver.CallToolResult, error) {
-	return mcpserver.JsonResult(h.Status())
-}
-
-// Status is each child's state by prefix.
-func (h *Hub) Status() map[string]string {
-	out := make(map[string]string, len(h.status))
-	for k, v := range h.status {
-		out[k] = v
-	}
-	return out
-}
+// Status is each child's state by prefix; a running child is pinged, so one that died shows up.
+func (h *Hub) Status() map[string]string { return h.proxy.Status(context.Background()) }
 
 // Server is the endpoint to serve (stdio or HTTP).
 func (h *Hub) Server() *mcpserver.Server { return h.server }
@@ -117,10 +55,4 @@ func (h *Hub) Tools() []string {
 }
 
 // Close stops every child and returns what failed.
-func (h *Hub) Close() error {
-	errs := make([]error, 0, len(h.clients))
-	for _, c := range h.clients {
-		errs = append(errs, c.Disconnect())
-	}
-	return errors.Join(errs...)
-}
+func (h *Hub) Close() error { return h.proxy.Close() }
