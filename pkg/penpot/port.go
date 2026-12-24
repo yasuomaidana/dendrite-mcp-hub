@@ -25,12 +25,14 @@ type Port interface {
 	Files(ctx context.Context) ([]File, error)
 	// Pages lists the pages of a file.
 	Pages(ctx context.Context, fileID string) ([]Page, error)
-	// Tokens lists the design tokens of a file in token-set order: when two sets define the same name,
-	// the later one wins.
+	// Tokens lists the design tokens of a file in token-set order. The host resolves precedence: the definition
+	// in the last active set wins and is the only one listed for its name. When no set is active Penpot applies
+	// none of them, so every definition is listed and a name may appear once for each set.
 	Tokens(ctx context.Context, fileID string) ([]Token, error)
-	// Components lists the library components of a file.
+	// Components lists the library components of a file, one entry for all variants of a component.
 	Components(ctx context.Context, fileID string) ([]Component, error)
-	// Frames lists the top-level frames of a page without their layers; an empty pageID means every page.
+	// Frames lists the boards of a page without their layers, nested boards included and Penpot's root frame left
+	// out; an empty pageID means every page.
 	Frames(ctx context.Context, fileID, pageID string) ([]Frame, error)
 	// Frame reads one frame with its layers. The link names the file, the page and the frame.
 	Frame(ctx context.Context, link Link) (Frame, error)
@@ -71,24 +73,42 @@ type Token struct {
 	Type string `json:"type"`
 	// Value is the value as written; it may refer to other tokens as "{color.base}".
 	Value string `json:"value,omitempty"`
+	// Resolved is Value with every alias replaced, when that differs. Arithmetic is not evaluated.
+	Resolved string `json:"resolved,omitempty"`
 	// Fields replaces Value for a composite token: a typography token has "fontSize", "fontFamily" and so on.
+	// The host converts them from the compact JSON that its own design types keep in the value.
 	Fields map[string]string `json:"fields,omitempty"`
 	// Set is the token set that defines the token.
 	Set         string `json:"set,omitempty"`
 	Description string `json:"description,omitempty"`
 }
 
-// Component is a library component.
+// Component is a library component as a developer sees it: all variants of a group are one component.
 type Component struct {
+	// ID is the component's id, or the id of the variant container when there are variants.
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	// Path is the group the component is filed under, such as "Forms / Inputs".
 	Path        string `json:"path,omitempty"`
 	Description string `json:"description,omitempty"`
-	// Variant holds the properties that tell this variant from its siblings, such as "state": "hover".
-	Variant map[string]string `json:"variant,omitempty"`
-	// Link points at the frame of the main instance.
+	// Link points at the frame of the main instance, or at the variant container.
 	Link *Link `json:"link,omitempty"`
+	// Props are the variant properties and the values each one takes.
+	Props    []Prop    `json:"props,omitempty"`
+	Variants []Variant `json:"variants,omitempty"`
+}
+
+// Prop is a variant property, such as "state" with the values "default" and "hover".
+type Prop struct {
+	Name   string   `json:"name"`
+	Values []string `json:"values"`
+}
+
+// Variant is one variant of a component; ID is the Penpot component id of the variant itself.
+type Variant struct {
+	ID      string            `json:"id"`
+	FrameID string            `json:"frame_id"`
+	Values  map[string]string `json:"values"`
 }
 
 // Frame is a frame (a Penpot board) and its layout specification.

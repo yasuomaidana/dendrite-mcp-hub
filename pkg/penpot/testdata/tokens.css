@@ -1,0 +1,39 @@
+:root {
+  --Größe-klein-alt: 12px;
+  --color-action: var(--color-base-blue);
+  --color-base-blue: #1d4ed8;
+  --color-surface: #ffffff;
+  --font-body: "Inter", sans-serif;
+  --opacity-muted: 0.6;
+  --radius-card: 4px;
+  --shadow-brand: 0 0 4px var(--color-action);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.2);
+  --spacing-base: 8px;
+  --spacing-fluid: clamp(1rem, 2vw, 3rem);
+  --spacing-large: calc(var(--spacing-base) * 2);
+  --spacing-offset: calc(var(--spacing-base) + 4px);
+  --spacing-pull: calc(var(--spacing-base) * -1);
+  --spacing-sum: calc(8px * 2 - 4px);
+  --text-title-font-family: var(--font-body);
+  --text-title-font-size: 24px;
+  --text-title-font-weight: 600;
+  --text-title-line-height: 1.2;
+  --tilt-badge: -12.5deg;
+}
+/* several definitions: "color.surface" is in the sets "light", "dark"; the first one is used */
+/* skipped: "...": the name has no letter or digit */
+/* skipped: "broken.* / note": the value is not plain CSS */
+/* skipped: "broken.close": the value is not plain CSS */
+/* skipped: "broken.css": the value is not plain CSS */
+/* skipped: "broken.field": it has no value */
+/* skipped: "broken.paren": the value is not plain CSS */
+/* skipped: "broken.quote": the value is not plain CSS */
+/* skipped: "broken.ref": it refers to "color.gone", which has no property here */
+/* skipped: "broken.whole": it refers to "text.title", which has no property here */
+/* skipped: "color.empty": it has no value */
+/* skipped: "loop.a": it refers to "loop.b", which has no property here */
+/* skipped: "loop.b": it refers to "loop.a", which has no property here */
+/* skipped: "radius.card": --radius-card is already taken by "radius card" */
+/* skipped: "radius.nested": it refers to "radius.card", which has no property here */
+/* skipped: "spacing.nested": the expression is not supported */
+/* skipped: "spacing.pair": the expression is not supported */
