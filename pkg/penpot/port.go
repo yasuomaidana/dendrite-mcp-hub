@@ -11,12 +11,15 @@ import (
 
 // A Port wraps these errors so that the tools can say what to do next.
 var (
-	// ErrNotConfigured means the host has no Penpot address or access token.
+	// ErrNotConfigured means the host has no Penpot address, or no access token that Penpot accepts.
 	ErrNotConfigured = errors.New("penpot is not configured")
 	// ErrUnreachable means Penpot did not answer.
 	ErrUnreachable = errors.New("penpot is unreachable")
 	// ErrNotFound means Penpot has no such file, page or frame.
 	ErrNotFound = errors.New("not found in penpot")
+	// ErrNeedsSession means Penpot does this only for a signed-in user, not for an access token. The exporter of
+	// Penpot 2.18 is such a case: it passes its caller's session cookie on and has no way to pass a token.
+	ErrNeedsSession = errors.New("penpot needs a signed-in session for this, an access token is not enough")
 )
 
 // Port reads designs from Penpot. Implementations are safe for concurrent use and honour the context.
@@ -36,7 +39,7 @@ type Port interface {
 	Frames(ctx context.Context, fileID, pageID string) ([]Frame, error)
 	// Frame reads one frame with its layers. The link names the file, the page and the frame.
 	Frame(ctx context.Context, link Link) (Frame, error)
-	// ExportSVG renders one frame as an SVG document.
+	// ExportSVG renders one frame as an SVG document. A host that has only an access token wraps ErrNeedsSession.
 	ExportSVG(ctx context.Context, link Link) (string, error)
 }
 
@@ -76,7 +79,8 @@ type Token struct {
 	// Resolved is Value with every alias replaced, when that differs. Arithmetic is not evaluated.
 	Resolved string `json:"resolved,omitempty"`
 	// Fields replaces Value for a composite token: a typography token has "fontSize", "fontFamily" and so on.
-	// The host converts them from the compact JSON that its own design types keep in the value.
+	// The host converts them from the compact JSON that its own design types keep in the value. A shadow token
+	// is a list in Penpot: one with a single shadow has the fields of that shadow, "offsetX" and so on.
 	Fields map[string]string `json:"fields,omitempty"`
 	// Set is the token set that defines the token.
 	Set         string `json:"set,omitempty"`

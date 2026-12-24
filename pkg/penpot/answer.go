@@ -137,6 +137,8 @@ func explain(err error, secrets []string) string {
 		return text + ". Ask for a Penpot address and access token to be set on the host"
 	case errors.Is(err, ErrNotFound):
 		return text + ". Look the id up with penpot_files, penpot_pages or penpot_frames"
+	case errors.Is(err, ErrNeedsSession):
+		return text + ". Read the frame with penpot_frame, or ask a person to export it in Penpot"
 	case errors.Is(err, ErrUnreachable):
 		return text + ". Check that Penpot is running, then try again"
 	case errors.As(err, &network), errors.Is(err, context.DeadlineExceeded):

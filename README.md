@@ -15,9 +15,9 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the technical specification
 | `pkg/mcphttp` | complete: serves a registry over the MCP streamable-HTTP transport (go-sdk); tested against the client in both response modes; 100% test coverage |
 | `pkg/jetbrains` | complete: reverse IDE client, merge-safe MCP registration with per-synapse scopes, run configurations; 100% test coverage |
 | `pkg/polyglot/contract` | complete: cross-language IPC contract drift monitor; 100% test coverage |
-| `pkg/upstream` | new: proxies external MCP servers (stdio or streamable HTTP). Each entry's tools are listed as `<name>_<tool>`; an entry that is down leaves the hub running and the status tool says why. The official Penpot MCP server is a known entry (`OfficialPenpot`), disabled by default because it needs a person's browser tab; it was not checked live. 100% test coverage |
+| `pkg/upstream` | new: proxies external MCP servers (stdio or streamable HTTP). Each entry's tools are listed as `<name>_<tool>`; an entry that is down leaves the hub running and the status tool says why. The official Penpot MCP server is a known entry (`OfficialPenpot`), disabled by default because it needs a person's browser tab. The pinned `@penpot/mcp` was checked live without that tab: its tools are listed and a call that needs the tab is a tool error; drawing on a canvas is not checked. 100% test coverage |
 | `pkg/testhub` | new: the `synapse-test` endpoint. It starts the pinned `@playwright/mcp` (0.0.86, headless, `--snapshot-mode none` unless snapshots are asked for) as a stdio child, lists its tools as `playwright_*` and forwards calls unchanged; `testhub_status` says which children run. One browser lease per working copy, with acquire/release events. k6 is not proxied (grafana/mcp-k6 is AGPL-3.0 and needs an xk6 build): Dendrite runs the k6 CLI itself. 100% test coverage |
-| `pkg/penpot` | new: read-only `penpot_*` tools (files, pages, tokens, tokens as CSS, components, frames, one frame's layout, SVG export) over a host-neutral `Port` that the host implements on the Penpot RPC API. No host implements it in this repository, so it is tested against a local HTTP server, not against Penpot. 100% test coverage |
+| `pkg/penpot` | new: read-only `penpot_*` tools (files, pages, tokens, tokens as CSS, components, frames, one frame's layout, SVG export) over a host-neutral `Port` that the host implements on the Penpot RPC API. No host implements it in this repository; the tests bring their own small port, which reads two designs from a running Penpot 2.18.3 and, offline, its recorded answers. `penpot_export_svg` has no working host yet: Penpot's exporter takes a signed-in session, not an access token. 100% test coverage |
 | `pkg/mcpserver` | the server core, its types and the host-neutral helpers (result and schema builders, `FilterTools`, the probe harness). The tool implementations (about 11,000 lines) stay in the Dendrite control repository: they import its Plane, RAG and environment packages, and the hub never imports the control repository |
 
 ## Build and test
@@ -28,6 +28,24 @@ go test -tags integration ./pkg/testhub   # starts the pinned @playwright/mcp th
 ```
 
 The first headless browser launch can take longer than the stdio transport's default 30-second call timeout: hosts call the Playwright tools with a context that carries a longer deadline.
+
+### Live tests against Penpot
+
+CI cannot reach a Penpot, so these run by hand, with the build tag `penpotlive`. A missing setting or server fails them; they never skip.
+
+```bash
+# The eight penpot_* tools, about 20 s. Reads the design "dendrite-scratch" and, in the same project, makes
+# "dendrite-scratch-hub" when it is missing. It writes nothing else and names no other design.
+export PENPOT_BACKEND_URL=http://127.0.0.1:9001 PENPOT_EXPORTER_URL=http://127.0.0.1:9002
+export PENPOT_ACCESS_TOKEN=...   # Penpot: Profile > Access tokens; needs the flag enable-access-tokens
+go test -count=1 -tags penpotlive -run Live ./pkg/penpot
+
+# The official MCP server behind the hub, about 3 minutes: npx downloads and builds the pinned package in a
+# temporary directory. It needs Node.js and the network, but no Penpot and no token.
+go test -count=1 -tags penpotlive -run Live ./pkg/upstream
+```
+
+The version of the official server is `OfficialPenpotPackage` in `pkg/upstream/entry.go`. After an upgrade, run the second test: it checks the list of tools and that a call without a browser tab is still recognised as a failure. While it runs, that server's WebSocket port listens on every network interface; the package has no setting for it.
 
 ### Upgrading the pinned test servers
 

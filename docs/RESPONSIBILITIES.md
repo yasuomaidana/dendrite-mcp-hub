@@ -58,7 +58,7 @@
    - `pkg/mcpclient`: `Client`, `NewClient`, `Transport`, `HTTPTransport`, `StdioTransport`, `StreamableHTTPTransport`.
    - `pkg/mcphttp`: `Handler`, `Options`.
    - `pkg/jetbrains` (re-exports the client types):  `Client`, `NewClient`, `Transport`, `HTTPTransport`, `StdioTransport`, `Bridge`, `NewBridge`, `SetupJetBrainsToolset`, `SetupOptions`, `SetupResult`, `MCPConfig`.
-   - `pkg/penpot`: `Port`, `Register`, `Options`, `CSS`, the design types and `ErrNotConfigured`, `ErrUnreachable`, `ErrNotFound`.
+   - `pkg/penpot`: `Port`, `Register`, `Options`, `CSS`, the design types and `ErrNotConfigured`, `ErrUnreachable`, `ErrNotFound`, `ErrNeedsSession`.
    - `pkg/polyglot/contract`: `ContractMonitor`, `NewContractMonitor`, `SchemaContract`, `DriftViolation`.
 2. **MCP JSON-RPC 2.0 Stdio & HTTP Endpoints**:
    - Standard MCP `2024-11-05` methods (`initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`) over `os.Stdin`/`os.Stdout` (invoked via `dendrite mcp serve`) and planned SSE/HTTP proxy endpoints for upstream MCP aggregation.
