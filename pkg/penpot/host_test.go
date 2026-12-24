@@ -44,6 +44,8 @@ func (h httpHost) read(ctx context.Context, name string, at penpot.Link) ([]byte
 		return nil, fmt.Errorf("%w: file %s", penpot.ErrNotFound, at.FileID)
 	case resp.StatusCode == http.StatusBadGateway:
 		return nil, fmt.Errorf("%w: its proxy answered HTTP 502", penpot.ErrUnreachable)
+	case resp.StatusCode == http.StatusForbidden:
+		return nil, fmt.Errorf("%w: HTTP 403", penpot.ErrNeedsSession)
 	case resp.StatusCode != http.StatusOK:
 		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, raw)
 	}
@@ -128,7 +130,13 @@ type args = map[string]any
 // call calls a tool and returns its text; the call must end as a success or a tool error as wanted.
 func call(t *testing.T, c *mcpclient.Client, tool string, a args, wantError bool) string {
 	t.Helper()
-	res, err := c.CallTool(context.Background(), tool, a)
+	return callUntil(t, context.Background(), c, tool, a, wantError)
+}
+
+// callUntil is call for a tool that may take longer than the client's default limit.
+func callUntil(t *testing.T, ctx context.Context, c *mcpclient.Client, tool string, a args, wantError bool) string {
+	t.Helper()
+	res, err := c.CallTool(ctx, tool, a)
 	if wantError && errors.Is(err, mcpclient.ErrExecutionFailed) {
 		err = nil // the client reports a tool error both ways
 	}

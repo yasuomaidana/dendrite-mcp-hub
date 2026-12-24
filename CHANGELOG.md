@@ -5,7 +5,14 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ## [Unreleased]
 
 ### Added
+- `pkg/upstream`: a generic proxy for external MCP servers (stdio and streamable HTTP) with a status tool; the official Penpot MCP server is a known entry, disabled by default. `pkg/testhub` runs on it, and its status now also reports a child that stopped after the start (DMCP-43).
 - `pkg/penpot`: a host-neutral, read-only Penpot port and the tools `penpot_files`, `penpot_pages`, `penpot_tokens`, `penpot_tokens_css`, `penpot_components`, `penpot_frames`, `penpot_frame` and `penpot_export_svg`. Answers have a size limit, an unconfigured or unreachable Penpot is a tool error, and the host's secrets are removed from errors (DMCP-2).
+- Live tests with the build tag `penpotlive`: the `penpot_*` tools against a running Penpot, and the pinned official Penpot MCP server behind `pkg/upstream` (DMCP-43).
+- `penpot.ErrNeedsSession`: a host says with it that Penpot wants a signed-in session, as its exporter does (DMCP-43).
+
+### Fixed
+- `pkg/penpot`: a token that refers to another token with the same CSS property no longer declares the property twice, and bare numbers of `borderWidth` tokens and of shadow offsets, blur and spread get `px` (DMCP-43).
+- `pkg/mcpclient`: closing a stdio server also stops what it started. Behind a wrapper such as `npx` the real server kept running, and `Close` waited for it (DMCP-43).
 
 ## [0.2.0] - 2026-11-26
 

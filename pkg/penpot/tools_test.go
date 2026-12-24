@@ -196,6 +196,14 @@ func TestAHostCanReportPenpotAsUnreachable(t *testing.T) {
 	checkFailure(t, host, penpot.Options{}, "penpot is unreachable: its proxy answered HTTP 502", "is running")
 }
 
+func TestAHostCanSayThatASessionIsNeeded(t *testing.T) {
+	host := designServer(t, func(w http.ResponseWriter, _ *http.Request) bool {
+		w.WriteHeader(http.StatusForbidden)
+		return true
+	})
+	checkFailure(t, host, penpot.Options{}, "penpot needs a signed-in session for this", "HTTP 403", "Read the frame with penpot_frame")
+}
+
 func TestASilentPenpotTimesOut(t *testing.T) {
 	host := designServer(t, func(_ http.ResponseWriter, r *http.Request) bool {
 		<-r.Context().Done()

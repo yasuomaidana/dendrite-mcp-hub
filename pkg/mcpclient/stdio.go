@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/yasuomaidana/dendrite-mcp-hub/internal/proctree"
 )
 
 // Stdio transport limits.
@@ -53,6 +55,7 @@ type StdioTransport struct {
 // NewStdioTransport starts command and returns a transport bound to its stdio.
 func NewStdioTransport(command string, args ...string) (*StdioTransport, error) {
 	cmd := exec.Command(command, args...)
+	proctree.Isolate(cmd)
 	stdin, err := pipeStdin(cmd)
 	if err != nil {
 		return nil, fmt.Errorf("failed to pipe stdin: %w", err)
@@ -186,16 +189,15 @@ func (s *StdioTransport) forget(key string) {
 	s.mu.Unlock()
 }
 
-// Close ends the child: it closes stdin, gives the process a moment to leave, then kills it, and always
-// waits until it is reaped. Closing twice is harmless.
+// Close ends the child: it closes stdin, gives the process a moment to leave, then kills it with everything it
+// started (npx leaves the real server behind otherwise), and always waits until it is reaped. Closing twice is harmless.
 func (s *StdioTransport) Close() error {
 	s.closeOnce.Do(func() {
 		_ = s.stdin.Close()
 		select {
 		case <-s.exited:
 		case <-time.After(closeGrace):
-			_ = s.cmd.Process.Kill()
-			<-s.exited
+			proctree.Kill(s.cmd, s.exited)
 		}
 	})
 	return nil

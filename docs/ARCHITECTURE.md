@@ -64,6 +64,17 @@ The official [go-sdk](https://github.com/modelcontextprotocol/go-sdk) carries th
 
   It reports what was created versus left untouched. `UpsertMCPServer` / `RemoveMCPServer` edit one server entry in an `mcp.json` without disturbing the others.
 
+## 2c. Upstream proxy: `pkg/upstream` (DMCP-43)
+
+`upstream.Register(ctx, srv, statusTool, entries...)` connects to external MCP servers and re-exports their tools on a hub server. `pkg/testhub` is built on it.
+
+- **Entry:** `Entry{Name, Command, Args, URL, Disabled}`, with either a command (stdio) or a URL (streamable HTTP). Tools are listed as `<Name>_<tool>`. A tool the server already has is never replaced; the status names the skipped ones.
+- **Failures:** `Register` never fails. The status tool gives one line per entry: `ok: N tools`, `disabled`, `unavailable: <why>` or `not answering: <why>` (silent, possibly busy). It pings connected upstreams, so one that stopped later is reported. Credentials and the query of a URL are left out of every message.
+- **Hanging servers:** `Register` returns when its context ends. An entry that has not answered by then is stopped in the background, a stdio child with everything it started (`internal/proctree`), and `Close` waits until that is done.
+- **Failures sent as text:** with `FailurePrefix` set, a text answer that starts with it becomes a tool error. The official Penpot server needs this: it reports a call without a connected browser tab as an ordinary answer.
+- **Disabled entries** are never contacted or started. `OfficialPenpot()` is one: a host opts in by clearing `Disabled` (ADR 0001).
+- **Limit:** an upstream that was down at the start, or that restarted and lost its session, is not reconnected; the host registers again. Register before calling `mcphttp.Handler`, which does not see tools added later.
+
 ## 3. Contract drift monitor: `pkg/polyglot/contract`
 
 Detects interface drift between a canonical schema and the data models that implement it in each language.
@@ -91,14 +102,16 @@ An agent reads a design without a browser (decision: [ADR 0001](adr/0001-penpot-
 
 - **Types:** file, page, token, component, frame and link mean the same as in the control repository's Penpot design types (`docs/specs/penpot/README.md` there). The host resolves token precedence.
 - **Size:** an answer is compact and at most `MaxBytes` (32 KiB). A list stops there and gives `next_offset`; a frame loses its deepest layers first and counts them in `omitted_layers`; CSS and SVG are of no use in parts, so they are refused with advice.
-- **Failures** are tool errors, never protocol errors, so the hub keeps serving. A nil port or `ErrNotConfigured`, `ErrUnreachable` (also any network error or timeout) and `ErrNotFound` each say what to do next. Texts in `Options.Secrets` are removed from every error; the host passes its access token there.
+- **Failures** are tool errors, never protocol errors, so the hub keeps serving. A nil port or `ErrNotConfigured`, `ErrUnreachable` (also any network error or timeout), `ErrNotFound` and `ErrNeedsSession` each say what to do next. Texts in `Options.Secrets` are removed from every error; the host passes its access token there.
 - **Tokens to CSS** (`penpot.CSS`): `color.brand` becomes `--color-brand`, `{color.base}` becomes `var(--color-base)`, arithmetic becomes `calc()`, bare lengths get `px` and rotations `deg`, and each field of a composite token gets its own property. The output is sorted. A token without a faithful CSS form (no value, unknown reference, unsupported expression, a value that would leave its declaration, a property name that is already taken) is listed in a comment with the reason.
+
+- **SVG export:** Penpot's exporter (2.18.3) passes its caller's `auth-token` cookie on, or the same value as a bearer token, and the backend accepts an access token only as `Authorization: Token`. A host that has just an access token therefore answers `ErrNeedsSession`. `TestLiveExportNeedsASession` proves it and fails when a newer Penpot changes it.
 
 ## 4. Design constraints
 
 - Standard library only for the protocol core. No global state, so several servers can coexist in one process.
 - Tool handlers are supplied by the host. The hub never imports the host's packages, which keeps the module dependency one-way (host → hub).
-- Upstream MCP services (Penpot, Plane, disassembler bridges) can be reached with `pkg/mcpclient`. Re-exporting an upstream's tools through the registry is not built. Engram is not an upstream: `dendrite soma install engram` registers `engram mcp --tools=agent` directly with Claude Code and Antigravity (DEN-427), which avoids one Engram subprocess per `inter serve` process.
+- Upstream MCP services (Penpot, Plane, disassembler bridges) can be reached with `pkg/mcpclient`, and `pkg/upstream` re-exports their tools through the registry. Engram is not an upstream: `dendrite soma install engram` registers `engram mcp --tools=agent` directly with Claude Code and Antigravity (DEN-427), which avoids one Engram subprocess per `inter serve` process.
 
 ## 5. Consumers and siblings
 

@@ -32,6 +32,16 @@ Sources: the [`penpot/penpot` repository, `mcp/`](https://github.com/penpot/penp
 - Self-hosted Penpot needs the `enable-access-tokens` flag (DEN-835, done) for the RPC path. The official server's own flags (`enable-mcp`, `PENPOT_MCP_URI` on the frontend) are only needed if the interactive upstream is used.
 - Not verified live: running `@penpot/mcp` against the local Penpot needs a browser tab, which no automated session can provide. What was verified is the published documentation and the package versions above.
 
+## Update 2026-12-24 (DMCP-43)
+
+Now verified live, with `go test -tags penpotlive` (see the README):
+
+- `@penpot/mcp` 2.15.4 starts without a browser and lists five tools: `execute_code`, `export_shape`, `high_level_overview`, `import_image`, `penpot_api_info`. A call that needs the design answers at once that no plugin is connected, but as an ordinary text and not as an error; the hub turns it into a tool error.
+- Its launcher needs `corepack`, which Node.js 25 and later do not include, and fails with pnpm 12; it works with pnpm 10.31.0.
+- The RPC API with an access token gives everything the `penpot_*` tools need except the SVG export, which needs a signed-in session.
+
+Still not verified: working on a canvas through the official server, which needs a person's browser tab.
+
 ## Alternatives considered
 
 - **Adopt the official server only.** Rejected: not headless.

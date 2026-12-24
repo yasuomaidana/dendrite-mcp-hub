@@ -63,3 +63,45 @@ func TestCSSCannotBeBrokenOutOf(t *testing.T) {
 		}
 	}
 }
+
+// A reference adds the token it names first, which may take the very property that the referring token wants.
+func TestAPropertyIsNeverDeclaredTwice(t *testing.T) {
+	for _, name := range []string{"a$b", "a.b"} { // sorted before and after "a-b"
+		css := penpot.CSS([]penpot.Token{
+			{Name: name, Type: "dimension", Value: "{a-b}"},
+			{Name: "a-b", Type: "dimension", Value: "4px"},
+		})
+		want := ":root {\n  --a-b: 4px;\n}\n/* skipped: \"" + name + "\": --a-b is already taken by \"a-b\" */\n"
+		if css != want {
+			t.Errorf("%s gave:\n%s\nwant:\n%s", name, css, want)
+		}
+	}
+	css := penpot.CSS([]penpot.Token{
+		{Name: "card", Type: "typography", Fields: map[string]string{"fontSize": "{card-font-size}"}},
+		{Name: "card-font-size", Type: "fontSizes", Value: "12"},
+	})
+	if strings.Count(css, "--card-font-size: ") != 1 || !strings.Contains(css, `skipped: "card": --card-font-size is already taken`) {
+		t.Errorf("a field took a property twice:\n%s", css)
+	}
+}
+
+// The type and field names are the ones a running Penpot exports, not the ones its documentation uses.
+func TestPenpotsOwnTypeNamesGetTheirUnits(t *testing.T) {
+	css := penpot.CSS([]penpot.Token{
+		{Name: "border", Type: "borderWidth", Value: "2"},
+		{Name: "title", Type: "typography", Fields: map[string]string{
+			"fontFamilies": "Inter, Arial", "fontSizes": "24", "fontWeights": "600", "lineHeights": "{ratio} * 2"}},
+		{Name: "card", Type: "shadow", Fields: map[string]string{
+			"offsetX": "0", "offsetY": "1", "blur": "2", "spread": "-1", "color": "#00000033", "inset": "false"}},
+		{Name: "ratio", Type: "number", Value: "1.2"},
+	})
+	for _, line := range []string{
+		"--border: 2px;", "--title-font-families: Inter, Arial;", "--title-font-sizes: 24px;", "--title-font-weights: 600;",
+		"--title-line-heights: calc(var(--ratio) * 2);", "--card-offset-x: 0px;", "--card-offset-y: 1px;", "--card-blur: 2px;",
+		"--card-spread: -1px;", "--card-color: #00000033;", "--card-inset: false;",
+	} {
+		if !strings.Contains(css, "  "+line+"\n") {
+			t.Errorf("no %q in:\n%s", line, css)
+		}
+	}
+}
