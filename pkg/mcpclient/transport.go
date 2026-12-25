@@ -20,10 +20,24 @@ type Transport interface {
 	Close() error
 }
 
+// codeMethodNotFound is the JSON-RPC error code for a method the receiver does not offer.
+const codeMethodNotFound = -32601
+
+// answerServerRequest is the client's reply to a request a server sends: ping gets the empty result the MCP
+// specification asks for; anything else (roots/list, sampling/createMessage, ...) is not offered. A server left
+// without a reply may hold back the call it is working on until its own timeout.
+func answerServerRequest(id interface{}, method string) *JSONRPCResponse {
+	if method == "ping" {
+		return &JSONRPCResponse{JSONRPC: "2.0", ID: id, Result: json.RawMessage(`{}`)}
+	}
+	return &JSONRPCResponse{JSONRPC: "2.0", ID: id, Error: &JSONRPCError{Code: codeMethodNotFound, Message: "method not found: " + method}}
+}
+
 // DefaultHTTPURL is the endpoint NewHTTPTransport falls back to: the JetBrains built-in MCP web server.
 const DefaultHTTPURL = "http://localhost:63342/api/mcp"
 
-// HTTPTransport implements Transport as JSON-RPC over HTTP POST.
+// HTTPTransport implements Transport as JSON-RPC over HTTP POST: one request, one response in the reply's body,
+// so a server has no way to send requests of its own.
 type HTTPTransport struct {
 	client  *http.Client
 	baseURL string

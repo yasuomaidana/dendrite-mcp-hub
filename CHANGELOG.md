@@ -4,6 +4,12 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Changed
+- `pkg/mcpclient`: the client no longer announces the `roots` capability, which it never served (DMCP-46).
+
+### Fixed
+- `pkg/mcpclient`: requests that a server sends to the client are answered, over stdio and streamable HTTP: `ping` with an empty result, any other method with the JSON-RPC error "method not found" (-32601). They used to be ignored, so a server could hold back a call until its own timeout: the first Playwright call waited 60 s for `roots/list`. Over streamable HTTP at most 8 answers are written at once (DMCP-46).
+
 ## [0.3.0] - 2026-12-24
 
 ### Added
