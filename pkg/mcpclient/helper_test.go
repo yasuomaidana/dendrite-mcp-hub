@@ -47,6 +47,7 @@ var helpers = map[string]func(){
 	"silent":  helperSilent,
 	"asking":  helperAsking,
 	"flood":   helperFlood,
+	"deaf":    helperDeaf,
 	"stuck":   func() { time.Sleep(time.Hour) },
 }
 

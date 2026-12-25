@@ -16,6 +16,10 @@ import (
 // ErrTransportClosed means a call was made on, or was waiting on, a closed streamable-HTTP transport.
 var ErrTransportClosed = errors.New("streamable http transport is closed")
 
+// maxAnswers bounds the replies to server requests written at once: each is an HTTP request of its own, and a server
+// that asks a lot would otherwise use up the sockets, lose replies and wait for them.
+const maxAnswers = 8
+
 // StreamableHTTPTransport implements Transport on the go-sdk's streamable-HTTP client transport: it keeps
 // one session with the server (Mcp-Session-Id), accepts JSON or SSE answers and reconnects streams.
 //
@@ -32,6 +36,8 @@ type StreamableHTTPTransport struct {
 	life context.Context // cancelled by Close: it ends calls blocked in an HTTP write
 	stop context.CancelFunc
 
+	answers chan struct{} // one slot for each reply being written, see maxAnswers
+
 	mu      sync.Mutex // guards conn, pending, err
 	conn    mcp.Connection
 	pending map[string]chan *JSONRPCResponse
@@ -41,7 +47,8 @@ type StreamableHTTPTransport struct {
 // NewStreamableHTTPTransport points a transport at an MCP endpoint; a nil client means http.DefaultClient.
 func NewStreamableHTTPTransport(endpoint string, client *http.Client) *StreamableHTTPTransport {
 	life, stop := context.WithCancel(context.Background())
-	t := &StreamableHTTPTransport{endpoint: endpoint, client: client, timeout: DefaultCallTimeout, life: life, stop: stop, pending: map[string]chan *JSONRPCResponse{}}
+	t := &StreamableHTTPTransport{endpoint: endpoint, client: client, timeout: DefaultCallTimeout, life: life, stop: stop,
+		answers: make(chan struct{}, maxAnswers), pending: map[string]chan *JSONRPCResponse{}}
 	t.dial = t.sdkDial
 	return t
 }
@@ -93,9 +100,12 @@ func (t *StreamableHTTPTransport) readLoop(conn mcp.Connection) {
 	}
 }
 
-// answer replies to a request of the server. A failed write is not reported: the go-sdk ends the connection when
+// answer replies to a request of the server when a slot is free; Close ends the replies being written, and the
+// waiting ones then fail at once. A failed write is not reported: the go-sdk ends the connection when
 // the failure is permanent, and the waiting calls learn it from readLoop.
 func (t *StreamableHTTPTransport) answer(conn mcp.Connection, req *jsonrpc.Request) {
+	t.answers <- struct{}{}
+	defer func() { <-t.answers }()
 	ctx, cancel := t.bound(context.Background())
 	defer cancel()
 	reply := answerServerRequest(nil, req.Method)

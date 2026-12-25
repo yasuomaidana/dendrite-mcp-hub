@@ -3,13 +3,16 @@ package mcpclient_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"runtime"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -87,15 +90,56 @@ const flooded = 5000
 func helperFlood() {
 	sc := requests()
 	sc.Scan()
-	for i := 0; i < flooded; i++ {
-		fmt.Printf("{\"jsonrpc\":\"2.0\",\"id\":\"flood-%d\",\"method\":\"ping\"}\n", i)
-	}
+	sendPings(os.Stdout, flooded, "%s\n")
 	fmt.Println(`{"jsonrpc":"2.0","id":1,"result":{}}`)
 	for i := 0; i < flooded+1; i++ {
 		sc.Scan()
 	}
 	fmt.Println(`{"jsonrpc":"2.0","id":2,"result":{}}`)
 	_, _ = io.Copy(io.Discard, os.Stdin)
+}
+
+// helperDeaf sends its pings, answers the first call and never reads again, not even the end of stdin.
+func helperDeaf() {
+	requests().Scan()
+	sendPings(os.Stdout, flooded, "%s\n")
+	fmt.Println(`{"jsonrpc":"2.0","id":1,"result":{}}`)
+	time.Sleep(time.Hour)
+}
+
+// sendPings writes n ping requests, each in the given frame.
+func sendPings(w io.Writer, n int, frame string) {
+	for i := 0; i < n; i++ {
+		_, _ = fmt.Fprintf(w, frame, fmt.Sprintf(`{"jsonrpc":"2.0","id":"flood-%d","method":"ping"}`, i))
+	}
+}
+
+// pingingHTTP is a streamable HTTP server that sends n pings on the stream of a call and answers the call once it
+// has every reply. onReply runs for each reply before it is accepted.
+func pingingHTTP(t *testing.T, n int, onReply func(*http.Request)) (*mcpclient.StreamableHTTPTransport, *httptest.Server) {
+	t.Helper()
+	accepted := make(chan struct{}, n)
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if !strings.Contains(string(body), `"method"`) {
+			onReply(r)
+			w.WriteHeader(http.StatusAccepted)
+			accepted <- struct{}{}
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		sendPings(w, n, "data: %s\n\n")
+		w.(http.Flusher).Flush()
+		for i := 0; i < n; i++ {
+			select {
+			case <-accepted:
+			case <-r.Context().Done():
+				return
+			}
+		}
+		_, _ = fmt.Fprint(w, "data: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}\n\n")
+	}))
+	return mcpclient.NewStreamableHTTPTransport(ts.URL, nil), ts
 }
 
 // askingHTTP runs askingServer over streamable HTTP: a request opens an SSE stream, anything else gets a 202.
@@ -176,4 +220,69 @@ func TestStdioAnswersDoNotBlockTheReader(t *testing.T) {
 	requireOK(t, err)
 	_, err = tr.Send(ctx, rpc(2, "x"))
 	requireOK(t, err)
+}
+
+// maxAnswers is how many replies the client may write at once over HTTP, where each one can take a connection.
+const maxAnswers = 8
+
+// One connection for each reply runs out of sockets when a server asks a lot: replies got lost and held up the call.
+func TestStreamableBoundsConcurrentAnswers(t *testing.T) {
+	var now, peak atomic.Int64
+	tr, ts := pingingHTTP(t, 400, func(*http.Request) {
+		n := now.Add(1)
+		for p := peak.Load(); n > p && !peak.CompareAndSwap(p, n); p = peak.Load() {
+		}
+		time.Sleep(2 * time.Millisecond) // long enough for replies to overlap
+		now.Add(-1)
+	})
+	t.Cleanup(ts.Close)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	_, err := tr.Send(ctx, rpc(1, "x"))
+	requireOK(t, err)
+	expect(t, peak.Load() > 1 && peak.Load() <= maxAnswers, "replies at once = %d, want 2 to %d", peak.Load(), maxAnswers)
+	requireOK(t, tr.Close())
+}
+
+func TestStreamableCloseEndsAnswersBeingWritten(t *testing.T) {
+	const pings = 3 * maxAnswers // some replies are being written, the others wait for their turn
+	writing := make(chan struct{}, pings)
+	tr, ts := pingingHTTP(t, pings, func(r *http.Request) {
+		writing <- struct{}{}
+		<-r.Context().Done() // the server never accepts a reply: only the client ends the write
+	})
+	call := make(chan error, 1)
+	go func() {
+		_, err := tr.Send(context.Background(), rpc(1, "x"))
+		call <- err
+	}()
+	within(t, 10*time.Second, "the first replies", func() {
+		for i := 0; i < maxAnswers; i++ {
+			<-writing
+		}
+	})
+	within(t, 10*time.Second, "Close", func() { _ = tr.Close() })
+	within(t, 10*time.Second, "the waiting call", func() {
+		err := <-call
+		expect(t, errors.Is(err, mcpclient.ErrTransportClosed), "waiting call: %v", err)
+	})
+	within(t, 10*time.Second, "the server", ts.Close) // it waits for every reply still being written
+}
+
+func TestStdioCloseEndsAnswersBeingWritten(t *testing.T) {
+	before := runtime.NumGoroutine()
+	tr := startHelper(t, "deaf")
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	_, err := tr.Send(ctx, rpc(1, "x"))
+	requireOK(t, err)
+	expect(t, runtime.NumGoroutine() > before+100, "no reply is waiting for the pipe: %d goroutines", runtime.NumGoroutine())
+	within(t, 10*time.Second, "Close", func() { requireOK(t, tr.Close()) })
+	within(t, 10*time.Second, "the blocked replies", func() {
+		for runtime.NumGoroutine() > before+10 {
+			time.Sleep(5 * time.Millisecond)
+		}
+	})
+	_, err = tr.Send(ctx, rpc(2, "x"))
+	requireErr(t, err)
 }
