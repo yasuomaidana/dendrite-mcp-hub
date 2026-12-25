@@ -77,7 +77,7 @@ func TestAnEmptyListPassesNothing(t *testing.T) {
 func TestNodeEnvPassesWhatNpxNeedsAndNoSecret(t *testing.T) {
 	got := environmentWith(t, upstream.NodeEnv())
 	if got["PATH"] != os.Getenv("PATH") || got["HOME"] != os.Getenv("HOME") || got["npm_config_registry"] == "" {
-		t.Errorf("PATH, HOME and the npm registry must reach the child: %v", got)
+		t.Error("PATH, HOME and the npm registry must reach the child")
 	}
 	if value, there := got[secretEnv]; there {
 		t.Errorf("%s=%q reached the child", secretEnv, value)
