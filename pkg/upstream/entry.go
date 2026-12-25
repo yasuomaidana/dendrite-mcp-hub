@@ -17,6 +17,10 @@ type Entry struct {
 	Name    string   `json:"name"`
 	Command string   `json:"command,omitempty"`
 	Args    []string `json:"args,omitempty"`
+	// PassEnv names the variables of the host's environment that the child of a Command gets. Nil passes all of
+	// them, also access tokens and API keys; an empty list passes none. Names are compared without regard to case,
+	// because proxy and npm variables are written both ways. NodeEnv is the list for a server that runs through npx.
+	PassEnv []string `json:"pass_env,omitzero"`
 	// URL is the MCP endpoint. Its credentials and query, which can carry a key, are left out of every message.
 	URL string `json:"url,omitempty"`
 	// FailurePrefix is for a server that reports a failed call as an ordinary text answer: a text that starts
@@ -36,7 +40,7 @@ const OfficialPenpotPackage = "@penpot/mcp@2.15.4"
 // its tools apart from the hub's own penpot_* set. The server answers a failed call, such as one without that
 // browser tab, with an ordinary text, which FailurePrefix turns into a tool error.
 func OfficialPenpot() Entry {
-	return Entry{Name: "official_penpot", URL: "http://localhost:4401/mcp", FailurePrefix: "Tool execution failed: ", Disabled: true}
+	return Entry{Name: "official_penpot", URL: "http://localhost:4401/mcp", FailurePrefix: "Tool execution failed: ", Disabled: true, PassEnv: NodeEnv()}
 }
 
 // check says what is wrong with the entry's address; the message never quotes the URL.
@@ -58,7 +62,7 @@ func (e Entry) open() (mcpclient.Transport, error) {
 	if e.URL != "" {
 		return mcpclient.NewStreamableHTTPTransport(e.URL, nil), nil
 	}
-	return mcpclient.NewStdioTransport(e.Command, e.Args...)
+	return mcpclient.NewStdioTransportEnv(e.environment(), e.Command, e.Args...)
 }
 
 // explain is err as text without the credentials and the query of the entry's URL.

@@ -69,10 +69,11 @@ The official [go-sdk](https://github.com/modelcontextprotocol/go-sdk) carries th
 
 `upstream.Register(ctx, srv, statusTool, entries...)` connects to external MCP servers and re-exports their tools on a hub server. `pkg/testhub` is built on it.
 
-- **Entry:** `Entry{Name, Command, Args, URL, Disabled}`, with either a command (stdio) or a URL (streamable HTTP). Tools are listed as `<Name>_<tool>`. A tool the server already has is never replaced; the status names the skipped ones.
+- **Entry:** `Entry{Name, Command, Args, PassEnv, URL, Disabled}`, with either a command (stdio) or a URL (streamable HTTP). Tools are listed as `<Name>_<tool>`. A tool the server already has is never replaced; the status names the skipped ones.
 - **Failures:** `Register` never fails. The status tool gives one line per entry: `ok: N tools`, `disabled`, `unavailable: <why>` or `not answering: <why>` (silent, possibly busy). It pings connected upstreams, so one that stopped later is reported. Credentials and the query of a URL are left out of every message.
 - **Hanging servers:** `Register` returns when its context ends. An entry that has not answered by then is stopped in the background, a stdio child with everything it started (`internal/proctree`), and `Close` waits until that is done.
 - **Failures sent as text:** with `FailurePrefix` set, a text answer that starts with it becomes a tool error. The official Penpot server needs this: it reports a call without a connected browser tab as an ordinary answer.
+- **Environment of a stdio child** (DMCP-47): `PassEnv` names the variables it gets. Nil passes the whole environment of the host, secrets included; an empty list passes nothing. It is an allow list of names, so an entry holds no secret and a new secret of the host is left out without a change. `NodeEnv()` is the list for servers that run through `npx`; `testhub.PlaywrightChild` and `OfficialPenpot()` use it. A proxy address on that list can contain a password.
 - **Disabled entries** are never contacted or started. `OfficialPenpot()` is one: a host opts in by clearing `Disabled` (ADR 0001).
 - **Limit:** an upstream that was down at the start, or that restarted and lost its session, is not reconnected; the host registers again. Register before calling `mcphttp.Handler`, which does not see tools added later.
 

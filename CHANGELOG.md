@@ -4,7 +4,12 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+- `upstream.Entry.PassEnv` and `testhub.Child.PassEnv`: the names of the environment variables that a stdio child gets. Without it (nil) the child still gets all of them, also access tokens and API keys. `upstream.NodeEnv()` is the list for a server that runs through `npx`, and `mcpclient.NewStdioTransportEnv` starts a stdio server with a given environment (DMCP-47).
+
 ### Changed
+- `testhub.PlaywrightChild` no longer sees the host's other environment variables: it gets `upstream.NodeEnv()` (`PATH`, `HOME`, temporary directories, locale, proxies, certificates, Node.js and npm settings), `PLAYWRIGHT_BROWSERS_PATH` and `PLAYWRIGHT_DOWNLOAD_HOST`. A host that configures Playwright with other variables, such as `PLAYWRIGHT_MCP_*`, or that keeps npm access tokens in variables, appends their names to the child's `PassEnv` (DMCP-47).
+- `upstream.OfficialPenpot` carries `upstream.NodeEnv()` too. It is reached by URL, so this only matters to a host that replaces the URL with a command: that server no longer sees other variables, and its `PENPOT_MCP_*` settings have to be appended (DMCP-47).
 - `pkg/mcpclient`: the client no longer announces the `roots` capability, which it never served (DMCP-46).
 
 ### Fixed

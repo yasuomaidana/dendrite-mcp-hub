@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+
+	"github.com/yasuomaidana/dendrite-mcp-hub/pkg/upstream"
 )
 
 // Pin is an upstream package at the version the hub runs.
@@ -33,7 +35,9 @@ type PlaywrightOptions struct {
 	Command string
 }
 
-// PlaywrightChild is the child that runs the pinned @playwright/mcp headless.
+// PlaywrightChild is the child that runs the pinned @playwright/mcp headless. It gets upstream.NodeEnv and the
+// variables that say where Playwright's browsers are, not the rest of the host's environment; append to PassEnv
+// for more, such as a PLAYWRIGHT_MCP_* setting.
 func PlaywrightChild(o PlaywrightOptions) Child {
 	args := []string{"-y", PlaywrightMCP.Package + "@" + PlaywrightMCP.Version, "--headless", "--output-dir", o.OutputDir}
 	if !o.Snapshots {
@@ -43,7 +47,8 @@ func PlaywrightChild(o PlaywrightOptions) Child {
 	if command == "" {
 		command = "npx"
 	}
-	return Child{Prefix: "playwright", Command: command, Args: args}
+	return Child{Prefix: "playwright", Command: command, Args: args,
+		PassEnv: append(upstream.NodeEnv(), "PLAYWRIGHT_BROWSERS_PATH", "PLAYWRIGHT_DOWNLOAD_HOST")}
 }
 
 // Upgrade compares one pin with the latest published version.

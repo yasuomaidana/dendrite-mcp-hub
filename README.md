@@ -47,6 +47,17 @@ go test -count=1 -tags penpotlive -run Live ./pkg/upstream
 
 The version of the official server is `OfficialPenpotPackage` in `pkg/upstream/entry.go`. After an upgrade, run the second test: it checks the list of tools and that a call without a browser tab is still recognised as a failure. While it runs, that server's WebSocket port listens on every network interface; the package has no setting for it.
 
+### Environment of external servers
+
+A stdio server that the hub starts gets the whole environment of the host, access tokens included, unless its entry names the variables to pass:
+
+```go
+upstream.Entry{Name: "docs", Command: "npx", Args: []string{"-y", "some-mcp-server"},
+	PassEnv: append(upstream.NodeEnv(), "DOCS_API_KEY")} // what npx needs, and this server's own key
+```
+
+`testhub.PlaywrightChild` passes only `upstream.NodeEnv()` and the location of Playwright's browsers.
+
 ### Upgrading the pinned test servers
 
 `testhub.UpgradeCheck(ctx, nil)` compares each pin in `pkg/testhub/manifest.go` with `npm view <package> version` and reports `latest` and `current` per package. To upgrade, change the version in `manifest.go` and run the integration test.
