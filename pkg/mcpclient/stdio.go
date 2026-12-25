@@ -52,9 +52,16 @@ type StdioTransport struct {
 	closeOnce sync.Once
 }
 
-// NewStdioTransport starts command and returns a transport bound to its stdio.
+// NewStdioTransport starts command with the environment of this process and returns a transport bound to its stdio.
 func NewStdioTransport(command string, args ...string) (*StdioTransport, error) {
+	return NewStdioTransportEnv(nil, command, args...)
+}
+
+// NewStdioTransportEnv is NewStdioTransport with the child's environment as NAME=value pairs. As in os/exec, nil
+// means the environment of this process, and an empty slice means none.
+func NewStdioTransportEnv(env []string, command string, args ...string) (*StdioTransport, error) {
 	cmd := exec.Command(command, args...)
+	cmd.Env = env
 	proctree.Isolate(cmd)
 	stdin, err := pipeStdin(cmd)
 	if err != nil {

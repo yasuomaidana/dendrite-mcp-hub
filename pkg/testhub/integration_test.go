@@ -1,4 +1,4 @@
-//go:build integration
+//go:build integration && unix
 
 package testhub
 
@@ -28,9 +28,15 @@ func TestPlaywrightNavigatesALocalPage(t *testing.T) {
 	t.Cleanup(release)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	h := Start(ctx, PlaywrightChild(PlaywrightOptions{OutputDir: dir}))
+	t.Setenv(secretEnv, "s3cret")
+	npx, lookErr := exec.LookPath("npx")
+	options, environment := PlaywrightOptions{OutputDir: dir}, func() string { return "" }
+	if lookErr == nil {
+		options.Command, environment = recorder(t, `exec '`+npx+`' "$@"`)
+	}
+	h := Start(ctx, PlaywrightChild(options))
 	t.Cleanup(func() { _ = h.Close() })
-	if _, err := exec.LookPath("npx"); err != nil {
+	if lookErr != nil {
 		if !strings.HasPrefix(h.Status()["playwright"], "unavailable: ") {
 			t.Fatalf("without npx the child must be unavailable: %v", h.Status())
 		}
@@ -44,5 +50,8 @@ func TestPlaywrightNavigatesALocalPage(t *testing.T) {
 	res, err := navigate(ctx, map[string]interface{}{"url": page.URL})
 	if err != nil || res.IsError || !strings.Contains(res.Content[0].Text, "synapse-test smoke") {
 		t.Fatalf("navigate = %+v, %v (status %v)", res, err, h.Status())
+	}
+	if got := environment(); strings.Contains(got, secretEnv) || !strings.Contains(got, "\nPATH=") {
+		t.Errorf("Playwright must run with the reduced environment (DMCP-47), it got:%s", got)
 	}
 }

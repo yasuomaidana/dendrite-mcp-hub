@@ -1,6 +1,7 @@
 package mcpclient
 
 import (
+	"context"
 	"errors"
 	"io"
 	"os/exec"
@@ -25,6 +26,22 @@ func TestNewStdioTransportReportsPipeFailures(t *testing.T) {
 	swap(t, &pipeStdout, func(*exec.Cmd) (io.ReadCloser, error) { return nil, boom })
 	if _, err := NewStdioTransport("true"); !errors.Is(err, boom) {
 		t.Fatalf("stdout failure = %v", err)
+	}
+}
+
+// The child gets exactly the given environment; nil means the caller's own.
+func TestNewStdioTransportEnv(t *testing.T) {
+	t.Setenv("STDIO_TEST_VALUE", "inherited")
+	for want, env := range map[string][]string{`"inherited"`: nil, `"given"`: {"STDIO_TEST_VALUE=given"}, `""`: {}} {
+		s, err := NewStdioTransportEnv(env, "/bin/sh", "-c", `read -r line; echo '{"jsonrpc":"2.0","id":1,"result":"'"$STDIO_TEST_VALUE"'"}'`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := s.Send(context.Background(), &JSONRPCRequest{JSONRPC: "2.0", ID: 1, Method: "ping"})
+		if err != nil || string(res.Result) != want {
+			t.Errorf("env %v: %+v, %v, want %s", env, res, err, want)
+		}
+		_ = s.Close()
 	}
 }
 
