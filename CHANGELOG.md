@@ -10,6 +10,10 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ### Changed
 - `testhub.PlaywrightChild` no longer sees the host's other environment variables: it gets `upstream.NodeEnv()` (`PATH`, `HOME`, temporary directories, locale, proxies, certificates, Node.js and npm settings), `PLAYWRIGHT_BROWSERS_PATH` and `PLAYWRIGHT_DOWNLOAD_HOST`. A host that configures Playwright with other variables, such as `PLAYWRIGHT_MCP_*`, or that keeps npm access tokens in variables, appends their names to the child's `PassEnv` (DMCP-47).
 - `upstream.OfficialPenpot` carries `upstream.NodeEnv()` too. It is reached by URL, so this only matters to a host that replaces the URL with a command: that server no longer sees other variables, and its `PENPOT_MCP_*` settings have to be appended (DMCP-47).
+- `pkg/mcpclient`: the client no longer announces the `roots` capability, which it never served (DMCP-46).
+
+### Fixed
+- `pkg/mcpclient`: requests that a server sends to the client are answered, over stdio and streamable HTTP: `ping` with an empty result, any other method with the JSON-RPC error "method not found" (-32601). They used to be ignored, so a server could hold back a call until its own timeout: the first Playwright call waited 60 s for `roots/list`. Over streamable HTTP at most 8 answers are written at once (DMCP-46).
 
 ## [0.3.0] - 2026-12-24
 

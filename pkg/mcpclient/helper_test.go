@@ -45,6 +45,9 @@ var helpers = map[string]func(){
 	"reorder": helperReorder,
 	"crash":   helperCrash,
 	"silent":  helperSilent,
+	"asking":  helperAsking,
+	"flood":   helperFlood,
+	"deaf":    helperDeaf,
 	"stuck":   func() { time.Sleep(time.Hour) },
 }
 
@@ -74,10 +77,11 @@ func helperServer() {
 func helperNoisy() {
 	for sc := requests(); sc.Scan(); {
 		var req struct {
-			ID json.RawMessage `json:"id"`
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
 		}
 		_ = json.Unmarshal(sc.Bytes(), &req)
-		if len(req.ID) == 0 {
+		if len(req.ID) == 0 || req.Method == "" { // a notification, or the client's answer to roots/list
 			continue
 		}
 		fmt.Println()

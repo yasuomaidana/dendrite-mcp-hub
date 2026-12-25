@@ -36,8 +36,8 @@ var (
 // StdioTransport runs an MCP server as a subprocess and speaks line-delimited JSON-RPC over its stdio.
 //
 // One reader goroutine routes each response to the call that waits for its id, so calls may overlap and
-// answers may arrive in any order. Lines that are not responses (server notifications, server requests,
-// log output on stdout) are skipped. The child's stderr is kept (last stderrTail bytes) and quoted in errors.
+// answers may arrive in any order. Requests of the server are answered (see answerServerRequest); other lines
+// (server notifications, log output on stdout) are skipped. The child's stderr is kept (last stderrTail bytes) and quoted in errors.
 type StdioTransport struct {
 	cmd     *exec.Cmd
 	stdin   io.WriteCloser
@@ -90,17 +90,34 @@ func NewStdioTransportEnv(env []string, command string, args ...string) (*StdioT
 // SetTimeout changes the bound applied to calls whose context has no deadline.
 func (s *StdioTransport) SetTimeout(d time.Duration) { s.timeout = d }
 
-// readLoop routes responses until the child closes stdout, then reaps it and fails every waiting call.
+// readLoop routes messages until the child closes stdout, then reaps it and fails every waiting call.
 func (s *StdioTransport) readLoop(stdout io.Reader) {
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 0, 64*1024), maxLine)
 	for sc.Scan() {
-		if key, res, ok := parseResponse(sc.Bytes()); ok {
-			s.deliver(key, res)
-		}
+		s.route(sc.Bytes())
 	}
 	_ = s.cmd.Wait()
 	close(s.exited)
+}
+
+// route handles one stdout line: a response goes to its call, a request of the server is answered, and anything
+// else (blank or non-JSON lines, notifications) is dropped.
+func (s *StdioTransport) route(line []byte) {
+	var in struct {
+		JSONRPCResponse
+		Method string `json:"method"`
+	}
+	if err := json.Unmarshal(line, &in); err != nil || in.ID == nil {
+		return
+	}
+	if in.Method == "" {
+		s.deliver(idKey(in.ID), &in.JSONRPCResponse)
+		return
+	}
+	// Not on the reader's goroutine: a child that is busy writing does not read, and both would wait forever.
+	// A failed write means that the child is gone, which every waiting call learns from readLoop.
+	go func() { _ = s.write(answerServerRequest(in.ID, in.Method)) }()
 }
 
 // deliver hands a response to the call waiting for key; an unmatched response is dropped.
@@ -114,19 +131,6 @@ func (s *StdioTransport) deliver(key string, res *JSONRPCResponse) {
 	}
 }
 
-// parseResponse decodes one stdout line. ok is false for anything that is not a response to a request:
-// blank or non-JSON lines, notifications and requests sent by the server.
-func parseResponse(line []byte) (key string, res *JSONRPCResponse, ok bool) {
-	var in struct {
-		JSONRPCResponse
-		Method string `json:"method"`
-	}
-	if err := json.Unmarshal(line, &in); err != nil || in.Method != "" || in.ID == nil {
-		return "", nil, false
-	}
-	return idKey(in.ID), &in.JSONRPCResponse, true
-}
-
 // idKey normalises a JSON-RPC id: ids sent as integers come back from json as float64.
 func idKey(id interface{}) string {
 	if f, ok := id.(float64); ok {
@@ -135,11 +139,11 @@ func idKey(id interface{}) string {
 	return fmt.Sprint(id)
 }
 
-// write sends one line to the child.
-func (s *StdioTransport) write(req *JSONRPCRequest) error {
-	data, err := json.Marshal(req)
+// write sends one message, a request or a response, to the child.
+func (s *StdioTransport) write(msg interface{}) error {
+	data, err := json.Marshal(msg)
 	if err != nil {
-		return fmt.Errorf("failed to marshal request: %w", err)
+		return fmt.Errorf("failed to marshal message: %w", err)
 	}
 	s.wmu.Lock()
 	defer s.wmu.Unlock()
