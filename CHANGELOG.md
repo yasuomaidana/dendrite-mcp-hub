@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-25
+
 ### Added
 - `upstream.Entry.PassEnv` and `testhub.Child.PassEnv`: the names of the environment variables that a stdio child gets. Without it (nil) the child still gets all of them, also access tokens and API keys. `upstream.NodeEnv()` is the list for a server that runs through `npx`, and `mcpclient.NewStdioTransportEnv` starts a stdio server with a given environment (DMCP-47).
 
