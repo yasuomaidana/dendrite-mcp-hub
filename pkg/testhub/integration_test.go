@@ -13,6 +13,21 @@ import (
 	"time"
 )
 
+// startPlaywright starts the pinned server while the host holds a secret. environment is what npx was given; without
+// npx on this machine there is none.
+func startPlaywright(ctx context.Context, t *testing.T, dir string) (h *Hub, environment func() string, hasNpx bool) {
+	t.Helper()
+	t.Setenv(secretEnv, "s3cret")
+	options := PlaywrightOptions{OutputDir: dir}
+	npx, err := exec.LookPath("npx")
+	if err == nil {
+		options.Command, environment = recorder(t, `exec '`+npx+`' "$@"`)
+	}
+	h = Start(ctx, PlaywrightChild(options))
+	t.Cleanup(func() { _ = h.Close() })
+	return h, environment, err == nil
+}
+
 // TestPlaywrightNavigatesALocalPage runs the pinned @playwright/mcp through npx (go test -tags integration).
 // Without npx the hub must report the child as unavailable instead of failing.
 func TestPlaywrightNavigatesALocalPage(t *testing.T) {
@@ -28,15 +43,8 @@ func TestPlaywrightNavigatesALocalPage(t *testing.T) {
 	t.Cleanup(release)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	t.Setenv(secretEnv, "s3cret")
-	npx, lookErr := exec.LookPath("npx")
-	options, environment := PlaywrightOptions{OutputDir: dir}, func() string { return "" }
-	if lookErr == nil {
-		options.Command, environment = recorder(t, `exec '`+npx+`' "$@"`)
-	}
-	h := Start(ctx, PlaywrightChild(options))
-	t.Cleanup(func() { _ = h.Close() })
-	if lookErr != nil {
+	h, environment, hasNpx := startPlaywright(ctx, t, dir)
+	if !hasNpx {
 		if !strings.HasPrefix(h.Status()["playwright"], "unavailable: ") {
 			t.Fatalf("without npx the child must be unavailable: %v", h.Status())
 		}
