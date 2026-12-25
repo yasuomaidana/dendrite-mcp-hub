@@ -78,7 +78,8 @@ func (c *Client) Connect(ctx context.Context) (*InitializeResult, error) {
 	raw, rpcErr, err := c.call(ctx, "initialize", InitializeParams{
 		ProtocolVersion: c.protocolVersion,
 		ClientInfo:      c.clientInfo,
-		Capabilities:    ClientCapabilities{Roots: &RootsCapability{ListChanged: true}},
+		// No capability is announced: a server may ask for roots or sampling only when the client offers them.
+		Capabilities: ClientCapabilities{},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("handshake failed: %w", err)
@@ -191,7 +192,7 @@ func (c *Client) CallTool(ctx context.Context, name string, args map[string]inte
 
 // rpcToolError maps a JSON-RPC error object to the matching sentinel error.
 func rpcToolError(e *JSONRPCError) error {
-	if e.Code == -32601 {
+	if e.Code == codeMethodNotFound {
 		return fmt.Errorf("%w: %s", ErrToolNotFound, e.Message)
 	}
 	return fmt.Errorf("%w: %s (code %d)", ErrExecutionFailed, e.Message, e.Code)

@@ -27,12 +27,13 @@ It speaks to any MCP server and knows nothing about JetBrains or any other one.
   - `HTTPTransport` posts JSON-RPC to a server's HTTP endpoint (default: the IDE's built-in `http://localhost:63342/api/mcp`).
   - `StdioTransport` runs an MCP server as a subprocess:
     - One reader goroutine routes each response to the call waiting for its id, so calls may overlap and answers may arrive in any order.
-    - Lines that are not responses (server notifications, server requests, log output on stdout) are skipped.
+    - Requests of the server are answered (see below); other lines that are not responses (server notifications, log output on stdout) are skipped.
     - A call ends with its context, or after `DefaultCallTimeout` (30 s) when the context has no deadline, or when the child exits. The error quotes the last 4 KB of the child's stderr.
     - `Close` closes stdin, gives the child 2 s to leave, then kills it and always reaps it.
 - **Client:**
   - `NewClient(transport, WithClientInfo, WithProtocolVersion)`.
   - `Connect` performs `initialize`, then sends `notifications/initialized` with `Notify` and records server info and capabilities. (Before DMCP-34 the notification went through `Send`, which waited for a reply a real server never sends, so the handshake hung.)
+  - The client announces no capabilities. A request that the server sends is answered over stdio and streamable HTTP: `ping` with an empty result, any other method (`roots/list`, `sampling/createMessage`) with "method not found" (-32601). Without an answer a server may hold back the call it is working on (DMCP-46).
   - Also: `ListTools`, `CallTool(name, args)`, `Ping` (returns the round trip), `Disconnect`.
 - **Verified** against a real stdio MCP server built on `pkg/mcpserver`, and live against `engram mcp --tools=agent` (23 `mem_*` tools listed, `mem_context` answered).
 
