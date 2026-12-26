@@ -4,6 +4,13 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-26
+
+### Fixed
+- The server and the clients report the version of their release. Release 0.4.0 reports 0.3.1 in `mcpserver.DefaultVersion` and in the client identities of `pkg/mcpclient` and `pkg/jetbrains`. Apart from the version, the code is the same as in 0.4.0 (DMCP-52).
+
+## [0.4.0] - 2026-12-26
+
 ### Added
 - The user chooses what starts the Playwright server: `testhub.PlaywrightOptions.Launcher` is `LauncherBun` (`bunx`) or `LauncherNpx` (`npx -y`), and `testhub.ParseLauncher` reads it from a setting (`bun`, `npx` or empty). A chosen launcher is never replaced by the other one: when it is missing, the status says what to install or set (DMCP-50).
 - `Launcher.LatestVersion` asks the chosen launcher's package manager for the latest version of a package (`bun pm view` or `npm view`) and can be passed to `testhub.UpgradeCheck` (DMCP-50).
