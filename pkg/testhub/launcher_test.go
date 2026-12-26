@@ -82,28 +82,39 @@ func TestTheLauncherOfPlaywright(t *testing.T) {
 			if c.Command != tt.command {
 				t.Errorf("command = %q, want %q", c.Command, tt.command)
 			}
-			if (c.Problem != "") != (tt.problem != nil) {
-				t.Errorf("problem = %q, want one: %v", c.Problem, tt.problem != nil)
-			}
-			for _, part := range tt.problem {
-				if !strings.Contains(c.Problem, part) {
-					t.Errorf("problem = %q, want %q in it", c.Problem, part)
-				}
-			}
-			if tt.command == "" {
-				return
-			}
-			if c.Args[0] == "-y" != tt.npxArgs || !slices.Contains(c.Args[:2], "@playwright/mcp@"+PlaywrightMCP.Version) {
-				t.Errorf("args = %v, want the pinned package, after -y only for npx", c.Args)
-			}
-			want := upstream.BunEnv()
-			if tt.npxArgs {
-				want = upstream.NodeEnv()
-			}
-			if want = append(want, "PLAYWRIGHT_BROWSERS_PATH", "PLAYWRIGHT_DOWNLOAD_HOST"); !slices.Equal(c.PassEnv, want) {
-				t.Errorf("PassEnv = %v, want %v", c.PassEnv, want)
+			checkProblem(t, c.Problem, tt.problem)
+			if tt.command != "" {
+				checkArguments(t, c, tt.npxArgs)
 			}
 		})
+	}
+}
+
+// checkProblem wants a text with all these parts, or none at all without parts.
+func checkProblem(t *testing.T, problem string, parts []string) {
+	t.Helper()
+	if (problem != "") != (parts != nil) {
+		t.Errorf("problem = %q, want one: %v", problem, parts != nil)
+	}
+	for _, part := range parts {
+		if !strings.Contains(problem, part) {
+			t.Errorf("problem = %q, want %q in it", problem, part)
+		}
+	}
+}
+
+// checkArguments wants the arguments and the variables that npx takes, or those that bunx takes.
+func checkArguments(t *testing.T, c Child, npx bool) {
+	t.Helper()
+	if c.Args[0] == "-y" != npx || !slices.Contains(c.Args[:2], "@playwright/mcp@"+PlaywrightMCP.Version) {
+		t.Errorf("args = %v, want the pinned package, after -y only for npx", c.Args)
+	}
+	want := upstream.BunEnv()
+	if npx {
+		want = upstream.NodeEnv()
+	}
+	if want = append(want, "PLAYWRIGHT_BROWSERS_PATH", "PLAYWRIGHT_DOWNLOAD_HOST"); !slices.Equal(c.PassEnv, want) {
+		t.Errorf("PassEnv = %v, want %v", c.PassEnv, want)
 	}
 }
 

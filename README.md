@@ -29,6 +29,8 @@ go test -tags integration ./pkg/testhub   # opens a local page with the pinned @
 
 The first headless browser launch can take longer than the stdio transport's default 30-second call timeout: hosts call the Playwright tools with a context that carries a longer deadline.
 
+On a very busy machine (load average above 100) a network helper of Chrome can stay behind, idle, after the hub has closed the server. This does not depend on the launcher; the integration test logs the process id.
+
 ### Live tests against Penpot
 
 CI cannot reach a Penpot, so these run by hand, with the build tag `penpotlive`. A missing setting or server fails them; they never skip.

@@ -21,20 +21,36 @@ const (
 	// firstCall bounds the first browser call. It takes 1 to 3 s on a quiet machine and took under 8 s at a load of
 	// 290; before DMCP-46 the server held it back for 60 s.
 	firstCall = 30 * time.Second
-	// leaving is how long Chrome's helpers may take to end after the client has closed: at once on a quiet machine,
-	// but at a load of 130 one was seen for a little more than 20 s.
-	leaving = 60 * time.Second
+	// leaving is how long the processes may take to end after the client has closed.
+	leaving = 30 * time.Second
 )
 
 // descendant is a process that this test started, directly or not.
 type descendant struct {
+	parent  int
 	program string // the file name of its program, and which one of Chrome's processes it is
 	line    string // its arguments and its environment: never print it, it is the developer's own
 }
 
-// descendants returns the running processes that this test started, by process id. Known ones are included when
-// their parent has ended, which gives them another one.
-func descendants(t *testing.T, known map[int]descendant) map[int]descendant {
+// parse reads one line of ps: process id, parent, command. A process that has ended is not ok.
+func parse(line string) (pid int, d descendant, ok bool) {
+	fields := strings.Fields(line)
+	if len(fields) < 3 || strings.Contains(line, "<defunct>") {
+		return 0, d, false
+	}
+	pid, _ = strconv.Atoi(fields[0])
+	parent, _ := strconv.Atoi(fields[1])
+	program := filepath.Base(fields[2])
+	for _, field := range fields {
+		if strings.HasPrefix(field, "--type=") {
+			program += " " + field
+		}
+	}
+	return pid, descendant{parent, program, line}, true
+}
+
+// running returns every process of this machine by process id, without the ps that lists them.
+func running(t *testing.T) map[int]descendant {
 	t.Helper()
 	args := []string{"axeww", "-o", "pid=,ppid=,command="}
 	if runtime.GOOS == "darwin" {
@@ -45,30 +61,25 @@ func descendants(t *testing.T, known map[int]descendant) map[int]descendant {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parents, all := map[int]int{}, map[int]descendant{}
+	all := map[int]descendant{}
 	for _, line := range strings.Split(string(raw), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) < 3 || strings.Contains(line, "<defunct>") {
-			continue
+		if pid, d, ok := parse(line); ok && pid != ps.Process.Pid {
+			all[pid] = d
 		}
-		pid, _ := strconv.Atoi(fields[0])
-		parents[pid], _ = strconv.Atoi(fields[1])
-		program := filepath.Base(fields[2])
-		for _, field := range fields {
-			if strings.HasPrefix(field, "--type=") {
-				program += " " + field
-			}
-		}
-		all[pid] = descendant{program, line}
 	}
-	out := map[int]descendant{}
+	return all
+}
+
+// descendants returns the running processes that this test started, by process id.
+func descendants(t *testing.T) map[int]descendant {
+	t.Helper()
+	all, out := running(t), map[int]descendant{}
 	for pid, d := range all {
-		root := pid
-		for root > 1 && root != os.Getpid() {
-			root = parents[root]
+		ancestor := d.parent
+		for ancestor > 1 && ancestor != os.Getpid() {
+			ancestor = all[ancestor].parent
 		}
-		before, was := known[pid]
-		if pid != os.Getpid() && pid != ps.Process.Pid && (root == os.Getpid() || was && before.program == d.program) {
+		if ancestor == os.Getpid() {
 			out[pid] = d
 		}
 	}
@@ -92,17 +103,38 @@ func checkEnvironments(t *testing.T, processes map[int]descendant) {
 	}
 }
 
-// checkGone wants every one of these processes to end.
-func checkGone(t *testing.T, processes map[int]descendant) {
+// remaining names the processes that still run, also one whose parent has ended before it: Chrome's helpers apart
+// from the launcher, the server and Chrome itself.
+func remaining(t *testing.T, processes map[int]descendant) (programs, helpers []string) {
 	t.Helper()
-	var left map[int]descendant
-	for end := time.Now().Add(leaving); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
-		if left = descendants(t, processes); len(left) == 0 {
-			return
+	now := running(t)
+	for pid, p := range processes {
+		if now[pid].program != p.program {
+			continue
+		}
+		name := fmt.Sprintf("%s (%d)", p.program, pid)
+		if strings.Contains(p.program, "--type=") {
+			helpers = append(helpers, name)
+		} else {
+			programs = append(programs, name)
 		}
 	}
-	for pid, p := range left {
-		t.Errorf("%s (%d) still runs %s after Close", p.program, pid, leaving)
+	return programs, helpers
+}
+
+// checkGone wants the launcher, the server and Chrome to end. A helper of Chrome is only logged: at a load above 100
+// its network process can stay behind, idle, when Chrome ends, with bunx as with npx, and also with release 0.3.1.
+func checkGone(t *testing.T, processes map[int]descendant) {
+	t.Helper()
+	programs, helpers := remaining(t, processes)
+	for end := time.Now().Add(leaving); len(programs)+len(helpers) > 0 && time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
+		programs, helpers = remaining(t, processes)
+	}
+	if len(programs) > 0 {
+		t.Errorf("still running %s after Close: %s", leaving, strings.Join(programs, ", "))
+	}
+	if len(helpers) > 0 {
+		t.Logf("Chrome left helpers behind, end them by hand: %s", strings.Join(helpers, ", "))
 	}
 }
 
@@ -164,6 +196,28 @@ func TestAPassedSettingReachesPlaywright(t *testing.T) {
 	}
 }
 
+// checkFirstCall opens a page with the first call of a server and wants an answer in time.
+func checkFirstCall(ctx context.Context, t *testing.T, h *Hub, url string) {
+	t.Helper()
+	navigate, ok := h.Server().Handler("playwright_browser_navigate")
+	if !ok {
+		t.Fatalf("no navigate tool: %v (status %v)", h.Tools(), h.Status())
+	}
+	if _, loaded := h.Server().Handler(visionTool); loaded {
+		t.Error("the server has read the .env file of the working directory")
+	}
+	start := time.Now()
+	res, err := navigate(ctx, map[string]interface{}{"url": url})
+	took := time.Since(start)
+	if err != nil || res.IsError || !strings.Contains(res.Content[0].Text, "synapse-test smoke") {
+		t.Fatalf("navigate = %+v, %v (status %v)", res, err, h.Status())
+	}
+	t.Logf("%d tools, first call %s", len(h.Tools()), took.Round(time.Millisecond))
+	if took > firstCall {
+		t.Errorf("the first call took %s, want at most %s (DMCP-46)", took, firstCall)
+	}
+}
+
 // TestPlaywrightNavigatesALocalPage runs the pinned @playwright/mcp with each launcher (go test -tags integration):
 // list the tools, open a page, end. It needs Chrome, Bun and Node.js, and fails when one is missing.
 func TestPlaywrightNavigatesALocalPage(t *testing.T) {
@@ -190,24 +244,8 @@ func TestPlaywrightNavigatesALocalPage(t *testing.T) {
 			defer cancel()
 			h := startPlaywright(ctx, t, tt.launcher)
 			t.Setenv("PATH", full)
-			navigate, ok := h.Server().Handler("playwright_browser_navigate")
-			if !ok {
-				t.Fatalf("no navigate tool: %v (status %v)", h.Tools(), h.Status())
-			}
-			if _, loaded := h.Server().Handler(visionTool); loaded {
-				t.Error("the server has read the .env file of the working directory")
-			}
-			start := time.Now()
-			res, err := navigate(ctx, map[string]interface{}{"url": page.URL})
-			took := time.Since(start)
-			if err != nil || res.IsError || !strings.Contains(res.Content[0].Text, "synapse-test smoke") {
-				t.Fatalf("navigate = %+v, %v (status %v)", res, err, h.Status())
-			}
-			processes := descendants(t, nil)
-			t.Logf("%d tools, first call %s, %d processes", len(h.Tools()), took.Round(time.Millisecond), len(processes))
-			if took > firstCall {
-				t.Errorf("the first call took %s, want at most %s (DMCP-46)", took, firstCall)
-			}
+			checkFirstCall(ctx, t, h, page.URL)
+			processes := descendants(t)
 			checkEnvironments(t, processes)
 			if err := h.Close(); err != nil {
 				t.Error(err)
