@@ -6,11 +6,7 @@ package testhub
 
 import (
 	"context"
-	"fmt"
-	"os/exec"
-	"strings"
-
-	"github.com/yasuomaidana/dendrite-mcp-hub/pkg/upstream"
+	"slices"
 )
 
 // Pin is an upstream package at the version the hub runs.
@@ -31,24 +27,39 @@ type PlaywrightOptions struct {
 	OutputDir string
 	// Snapshots keeps accessibility snapshots in responses; off by default because they cost tokens.
 	Snapshots bool
-	// Command runs npx; "" means "npx" from PATH.
+	// Launcher starts the server; the zero value is LauncherAuto. ParseLauncher reads it from a user's setting.
+	Launcher Launcher
+	// Command replaces the launcher's program, for example with the path of an npx or bunx that is not on the PATH.
+	// It gets the arguments of Launcher; without one, those of bunx when that is its file name, otherwise npx's.
 	Command string
 }
 
-// PlaywrightChild is the child that runs the pinned @playwright/mcp headless. It gets upstream.NodeEnv and the
-// variables that say where Playwright's browsers are, not the rest of the host's environment; append to PassEnv
-// for more, such as a PLAYWRIGHT_MCP_* setting.
+// PlaywrightChild is the child that runs the pinned @playwright/mcp headless. A launcher that is unknown or not
+// installed is the child's Problem. The child gets the variables its launcher needs (upstream.BunEnv or
+// upstream.NodeEnv) and those that say where Playwright's browsers are, not the rest of the host's environment;
+// append to PassEnv for more, such as a PLAYWRIGHT_MCP_* setting.
 func PlaywrightChild(o PlaywrightOptions) Child {
-	args := []string{"-y", PlaywrightMCP.Package + "@" + PlaywrightMCP.Version, "--headless", "--output-dir", o.OutputDir}
+	c := Child{Prefix: "playwright"}
+	m, err := o.Launcher.choose(manager.runs)
+	if o.Command != "" {
+		m, err = o.Launcher.forCommand(o.Command)
+	}
+	if err != nil {
+		c.Problem = err.Error()
+	}
+	if m.run == nil {
+		return c // no command either, so that nothing starts when a host does not look at Problem
+	}
+	c.Command = m.run[0]
+	if o.Command != "" {
+		c.Command = o.Command
+	}
+	c.Args = append(slices.Clone(m.run[1:]), PlaywrightMCP.Package+"@"+PlaywrightMCP.Version, "--headless", "--output-dir", o.OutputDir)
 	if !o.Snapshots {
-		args = append(args, "--snapshot-mode", "none")
+		c.Args = append(c.Args, "--snapshot-mode", "none")
 	}
-	command := o.Command
-	if command == "" {
-		command = "npx"
-	}
-	return Child{Prefix: "playwright", Command: command, Args: args,
-		PassEnv: append(upstream.NodeEnv(), "PLAYWRIGHT_BROWSERS_PATH", "PLAYWRIGHT_DOWNLOAD_HOST")}
+	c.PassEnv = append(m.env(), "PLAYWRIGHT_BROWSERS_PATH", "PLAYWRIGHT_DOWNLOAD_HOST")
+	return c
 }
 
 // Upgrade compares one pin with the latest published version.
@@ -59,16 +70,13 @@ type Upgrade struct {
 	Error   string `json:"error,omitempty"`
 }
 
-// LatestVersion asks npm for the newest version of a package (`npm view <package> version`).
+// LatestVersion is LauncherAuto.LatestVersion: it asks Bun when it is installed, otherwise npm.
 func LatestVersion(ctx context.Context, pkg string) (string, error) {
-	out, err := exec.CommandContext(ctx, "npm", "view", pkg, "version").Output()
-	if err != nil {
-		return "", fmt.Errorf("npm view %s: %w", pkg, err)
-	}
-	return strings.TrimSpace(string(out)), nil
+	return LauncherAuto.LatestVersion(ctx, pkg)
 }
 
-// UpgradeCheck compares every pin with latest (LatestVersion when nil).
+// UpgradeCheck compares every pin with latest (LatestVersion when nil). For a user who chose a launcher, pass that
+// launcher's LatestVersion.
 func UpgradeCheck(ctx context.Context, latest func(context.Context, string) (string, error)) []Upgrade {
 	if latest == nil {
 		latest = LatestVersion

@@ -84,11 +84,36 @@ func TestNodeEnvPassesWhatNpxNeedsAndNoSecret(t *testing.T) {
 	}
 }
 
-// A caller that extends the list must not change it for the next one.
-func TestNodeEnvIsACopy(t *testing.T) {
-	upstream.NodeEnv()[0] = "CHANGED"
-	if slices.Contains(upstream.NodeEnv(), "CHANGED") {
-		t.Error("NodeEnv returns shared memory")
+// DMCP-50 AC-3: Bun gets what npx gets and the two variables that say where Bun keeps its files, but not its token.
+func TestBunEnvPassesWhatBunNeedsAndNoToken(t *testing.T) {
+	passed := []string{"BUN_INSTALL", "BUN_INSTALL_CACHE_DIR"}
+	kept := []string{"BUN_CONFIG_TOKEN", "BUN_CONFIG_REGISTRY", "BUN_OPTIONS", secretEnv}
+	for _, name := range append(slices.Clone(passed), kept...) {
+		t.Setenv(name, "set")
+	}
+	got := environmentWith(t, upstream.BunEnv())
+	for _, name := range append(passed, "PATH", "HOME", "npm_config_registry") {
+		if got[name] == "" {
+			t.Errorf("%s must reach the child", name)
+		}
+	}
+	for _, name := range kept {
+		if _, there := got[name]; there {
+			t.Errorf("%s reached the child", name)
+		}
+	}
+	if want := append(upstream.NodeEnv(), passed...); !slices.Equal(upstream.BunEnv(), want) {
+		t.Errorf("BunEnv = %v, want NodeEnv and %v", upstream.BunEnv(), passed)
+	}
+}
+
+// A caller that extends or changes a list must not change it for the next one.
+func TestTheListsAreCopies(t *testing.T) {
+	for name, list := range map[string]func() []string{"NodeEnv": upstream.NodeEnv, "BunEnv": upstream.BunEnv} {
+		list()[0] = "CHANGED"
+		if slices.Contains(list(), "CHANGED") {
+			t.Errorf("%s returns shared memory", name)
+		}
 	}
 }
 
@@ -110,5 +135,17 @@ func TestPassEnvSurvivesJSON(t *testing.T) {
 func TestTheOfficialPenpotServerGetsTheReducedEnvironment(t *testing.T) {
 	if got := upstream.OfficialPenpot().PassEnv; !slices.Equal(got, upstream.NodeEnv()) {
 		t.Errorf("PassEnv = %v, want NodeEnv", got)
+	}
+}
+
+// DMCP-50: a host that knows why an entry cannot work says so, and the program is not started.
+func TestAnEntryWithAProblemIsReportedAndNotStarted(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "started")
+	_, p := hub(t, upstream.Entry{Name: "known", Command: "/usr/bin/touch", Args: []string{file}, Problem: "install Bun"})
+	if got := p.Status(t.Context())["known"]; got != "unavailable: install Bun" {
+		t.Errorf("status = %q", got)
+	}
+	if _, err := os.Stat(file); err == nil {
+		t.Error("the program was started")
 	}
 }

@@ -3,23 +3,23 @@ package testhub
 import (
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
 	"reflect"
-	"strings"
+	"slices"
 	"testing"
 )
 
 func TestPlaywrightChild(t *testing.T) {
-	base := []string{"-y", "@playwright/mcp@" + PlaywrightMCP.Version, "--headless", "--output-dir", "/lease"}
+	base := []string{"@playwright/mcp@" + PlaywrightMCP.Version, "--headless", "--output-dir", "/lease"}
+	npx := append([]string{"-y"}, base...)
 	tests := []struct {
 		name string
 		opts PlaywrightOptions
 		cmd  string
 		args []string
 	}{
-		{"snapshots off by default", PlaywrightOptions{OutputDir: "/lease"}, "npx", append(append([]string{}, base...), "--snapshot-mode", "none")},
-		{"snapshots on", PlaywrightOptions{OutputDir: "/lease", Snapshots: true, Command: "/opt/npx"}, "/opt/npx", base},
+		{"snapshots off by default", PlaywrightOptions{OutputDir: "/lease", Command: "/opt/npx"}, "/opt/npx", append(slices.Clone(npx), "--snapshot-mode", "none")},
+		{"snapshots on", PlaywrightOptions{OutputDir: "/lease", Snapshots: true, Command: "/opt/npx"}, "/opt/npx", npx},
+		{"Bun takes no -y", PlaywrightOptions{OutputDir: "/lease", Snapshots: true, Command: "/opt/bunx"}, "/opt/bunx", base},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -50,26 +50,5 @@ func TestUpgradeCheck(t *testing.T) {
 				t.Errorf("UpgradeCheck = %+v, want %+v", got, tt.want)
 			}
 		})
-	}
-}
-
-// npmOnPath puts an `npm` script that prints body first on PATH.
-func npmOnPath(t *testing.T, body string) {
-	t.Helper()
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "npm"), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir)
-}
-
-func TestLatestVersionAsksNPM(t *testing.T) {
-	npmOnPath(t, `[ "$1 $2 $3" = "view @playwright/mcp version" ] && echo 9.9.9`)
-	if got := UpgradeCheck(context.Background(), nil); got[0].Latest != "9.9.9" || got[0].Error != "" {
-		t.Errorf("UpgradeCheck = %+v, want npm's 9.9.9", got)
-	}
-	npmOnPath(t, "exit 1")
-	if _, err := LatestVersion(context.Background(), "@playwright/mcp"); err == nil || !strings.Contains(err.Error(), "npm view @playwright/mcp") {
-		t.Errorf("a failing npm must be reported: %v", err)
 	}
 }

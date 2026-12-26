@@ -31,6 +31,13 @@ func recorder(t *testing.T, then string) (script string, environment func() stri
 	}
 }
 
+// playwrightWith is the Playwright child of one launcher, whose program is replaced by a recorder.
+func playwrightWith(l Launcher) func(command string) Child {
+	return func(c string) Child {
+		return PlaywrightChild(PlaywrightOptions{OutputDir: "/lease", Launcher: l, Command: c})
+	}
+}
+
 // DMCP-47: the real child process of each kind, and whether the host's secret and browser directory reach it.
 func TestTheEnvironmentOfAChild(t *testing.T) {
 	t.Setenv(secretEnv, "s3cret")
@@ -42,7 +49,8 @@ func TestTheEnvironmentOfAChild(t *testing.T) {
 	}{
 		{"zero value passes everything", func(c string) Child { return Child{Prefix: "x", Command: c} }, true, true},
 		{"a list passes what it names", func(c string) Child { return Child{Prefix: "x", Command: c, PassEnv: []string{secretEnv}} }, true, false},
-		{"Playwright", func(c string) Child { return PlaywrightChild(PlaywrightOptions{OutputDir: "/lease", Command: c}) }, false, true},
+		{"Playwright with Bun", playwrightWith(LauncherBun), false, true},
+		{"Playwright with npx", playwrightWith(LauncherNpx), false, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -62,7 +70,7 @@ func TestTheEnvironmentOfAChild(t *testing.T) {
 // hostSecrets are credentials that the hosts of this hub keep in their environment; the test gives each a dummy value.
 var hostSecrets = []string{
 	"PENPOT_ACCESS_TOKEN", "LITELLM_MASTER_KEY", "LITELLM_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY",
-	"GITHUB_TOKEN", "NPM_TOKEN", "PLANE_API_KEY", "PLANE_API_TOKEN", "npm_config__authToken",
+	"GITHUB_TOKEN", "NPM_TOKEN", "PLANE_API_KEY", "PLANE_API_TOKEN", "npm_config__authToken", "BUN_CONFIG_TOKEN",
 }
 
 const dummySecret = "dummy-host-secret"
@@ -107,12 +115,11 @@ func TestHostCredentialsStayOutOfPlaywright(t *testing.T) {
 	for _, name := range hostSecrets {
 		t.Setenv(name, dummySecret)
 	}
-	playwright := func(c string) Child { return PlaywrightChild(PlaywrightOptions{OutputDir: "/lease", Command: c}) }
 	everything := func(c string) Child { return Child{Prefix: "playwright", Command: c} }
 	for name, tt := range map[string]struct {
 		child func(command string) Child
 		want  []string
-	}{"Playwright": {playwright, nil}, "everything": {everything, hostSecrets}} {
+	}{"Playwright with Bun": {playwrightWith(LauncherBun), nil}, "Playwright with npx": {playwrightWith(LauncherNpx), nil}, "everything": {everything, hostSecrets}} {
 		t.Run(name, func(t *testing.T) {
 			script, environment := recorder(t, leak)
 			child := tt.child(script)

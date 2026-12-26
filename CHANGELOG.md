@@ -4,6 +4,16 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Added
+- The user chooses what starts the Playwright server: `testhub.PlaywrightOptions.Launcher` is `LauncherBun` (`bunx`) or `LauncherNpx` (`npx -y`), and `testhub.ParseLauncher` reads it from a setting (`bun`, `npx` or empty). A chosen launcher is never replaced by the other one: when it is missing, the status says what to install or set (DMCP-50).
+- `Launcher.LatestVersion` asks the chosen launcher's package manager for the latest version of a package (`bun pm view` or `npm view`) and can be passed to `testhub.UpgradeCheck` (DMCP-50).
+- `upstream.BunEnv()`: the `PassEnv` for a server that runs through `bunx`, which is `NodeEnv()` with `BUN_INSTALL` and `BUN_INSTALL_CACHE_DIR` (DMCP-50).
+- `upstream.Entry.Problem` and `testhub.Child.Problem`: why an entry cannot start, when its host knows it beforehand. The entry is not started and the status shows the text (DMCP-50).
+
+### Changed
+- Without a choice, `testhub.PlaywrightChild` starts the server with Bun when `bunx` is on the PATH, and with `npx` otherwise. It was always `npx`; set `LauncherNpx` to keep that. `PlaywrightOptions.Command` still replaces the program: it gets the arguments of `npx`, unless `Launcher` is `LauncherBun` or its file name is `bunx` (DMCP-50).
+- `testhub.LatestVersion`, and with it `testhub.UpgradeCheck(ctx, nil)`, asks Bun when it is installed, otherwise npm (DMCP-50).
+
 ## [0.3.1] - 2026-12-25
 
 ### Added

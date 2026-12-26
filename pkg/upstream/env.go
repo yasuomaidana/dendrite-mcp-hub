@@ -29,6 +29,11 @@ var nodeEnv = []string{
 // Proxy variables are on the list, and a proxy address can contain a password.
 func NodeEnv() []string { return slices.Clone(nodeEnv) }
 
+// BunEnv is NodeEnv for a server that runs through bunx: also the variables that say where Bun and its cache are. Bun
+// reads the npm registry, proxy and certificate settings of NodeEnv. BUN_CONFIG_TOKEN, a registry token, is not on
+// the list, and neither is BUN_CONFIG_REGISTRY, whose address is documented to take a password.
+func BunEnv() []string { return append(NodeEnv(), "BUN_INSTALL", "BUN_INSTALL_CACHE_DIR") }
+
 // environment is what the entry's child process gets, as os/exec takes it: nil means everything the host has.
 func (e Entry) environment() []string {
 	if e.PassEnv == nil {
