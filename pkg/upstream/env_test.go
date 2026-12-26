@@ -141,9 +141,12 @@ func TestTheOfficialPenpotServerGetsTheReducedEnvironment(t *testing.T) {
 // DMCP-50: a host that knows why an entry cannot work says so, and the program is not started.
 func TestAnEntryWithAProblemIsReportedAndNotStarted(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "started")
-	_, p := hub(t, upstream.Entry{Name: "known", Command: "/usr/bin/touch", Args: []string{file}, Problem: "install Bun"})
-	if got := p.Status(t.Context())["known"]; got != "unavailable: install Bun" {
-		t.Errorf("status = %q", got)
+	_, p := hub(t,
+		upstream.Entry{Name: "on", Command: "/usr/bin/touch", Args: []string{file}, Problem: "install Bun"},
+		upstream.Entry{Name: "off", Problem: "install Bun", Disabled: true},
+	)
+	if got := p.Status(t.Context()); got["on"] != "unavailable: install Bun" || got["off"] != "disabled" {
+		t.Errorf("status = %v", got)
 	}
 	if _, err := os.Stat(file); err == nil {
 		t.Error("the program was started")

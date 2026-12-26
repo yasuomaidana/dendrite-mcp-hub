@@ -28,7 +28,8 @@ type Entry struct {
 	// with it is returned as a tool error.
 	FailurePrefix string `json:"failure_prefix,omitempty"`
 	// Problem says why the entry cannot work and what to do about it, when its host knows that beforehand, such as a
-	// program that is not installed. The entry is then not contacted or started, and the status shows the text.
+	// program that is not installed. The entry is then not contacted or started, and the status shows the text,
+	// unless the entry is disabled.
 	Problem string `json:"problem,omitempty"`
 	// Disabled entries are listed in the status and never contacted or started.
 	Disabled bool `json:"disabled,omitempty"`
@@ -49,6 +50,9 @@ func OfficialPenpot() Entry {
 
 // check says what is wrong with the entry; its own messages never quote the URL.
 func (e Entry) check() error {
+	if e.Problem != "" && e.Disabled {
+		return nil // nobody asked for it, so what it lacks does not matter
+	}
 	if e.Problem != "" {
 		return errors.New(e.Problem)
 	}
