@@ -21,6 +21,8 @@ type Child struct {
 	Args    []string
 	// PassEnv names the variables the child gets, as upstream.Entry.PassEnv does: nil passes everything.
 	PassEnv []string
+	// Problem says why the child cannot start, as upstream.Entry.Problem does.
+	Problem string
 }
 
 // Hub is the synapse-test endpoint and the children it proxies through pkg/upstream.
@@ -34,7 +36,7 @@ type Hub struct {
 func Start(ctx context.Context, children ...Child) *Hub {
 	entries := make([]upstream.Entry, 0, len(children))
 	for _, c := range children {
-		entries = append(entries, upstream.Entry{Name: c.Prefix, Command: c.Command, Args: c.Args, PassEnv: c.PassEnv})
+		entries = append(entries, upstream.Entry{Name: c.Prefix, Command: c.Command, Args: c.Args, PassEnv: c.PassEnv, Problem: c.Problem})
 	}
 	server := mcpserver.NewServer(mcpserver.ServerConfig{Name: ServerName})
 	return &Hub{server: server, proxy: upstream.Register(ctx, server, StatusTool, entries...)}

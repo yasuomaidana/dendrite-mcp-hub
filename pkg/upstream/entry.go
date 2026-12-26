@@ -19,13 +19,18 @@ type Entry struct {
 	Args    []string `json:"args,omitempty"`
 	// PassEnv names the variables of the host's environment that the child of a Command gets. Nil passes all of
 	// them, also access tokens and API keys; an empty list passes none. Names are compared without regard to case,
-	// because proxy and npm variables are written both ways. NodeEnv is the list for a server that runs through npx.
+	// because proxy and npm variables are written both ways. NodeEnv and BunEnv are
+	// the lists for a server that runs through npx or bunx.
 	PassEnv []string `json:"pass_env,omitzero"`
 	// URL is the MCP endpoint. Its credentials and query, which can carry a key, are left out of every message.
 	URL string `json:"url,omitempty"`
 	// FailurePrefix is for a server that reports a failed call as an ordinary text answer: a text that starts
 	// with it is returned as a tool error.
 	FailurePrefix string `json:"failure_prefix,omitempty"`
+	// Problem says why the entry cannot work and what to do about it, when its host knows that beforehand, such as a
+	// program that is not installed. The entry is then not contacted or started, and the status shows the text,
+	// unless the entry is disabled.
+	Problem string `json:"problem,omitempty"`
 	// Disabled entries are listed in the status and never contacted or started.
 	Disabled bool `json:"disabled,omitempty"`
 }
@@ -43,8 +48,14 @@ func OfficialPenpot() Entry {
 	return Entry{Name: "official_penpot", URL: "http://localhost:4401/mcp", FailurePrefix: "Tool execution failed: ", Disabled: true, PassEnv: NodeEnv()}
 }
 
-// check says what is wrong with the entry's address; the message never quotes the URL.
+// check says what is wrong with the entry; its own messages never quote the URL.
 func (e Entry) check() error {
+	if e.Problem != "" && e.Disabled {
+		return nil // nobody asked for it, so what it lacks does not matter
+	}
+	if e.Problem != "" {
+		return errors.New(e.Problem)
+	}
 	if (e.Command == "") == (e.URL == "") {
 		return errors.New("the entry needs either a command or a url")
 	}

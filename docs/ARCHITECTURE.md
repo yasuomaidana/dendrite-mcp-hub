@@ -69,13 +69,31 @@ The official [go-sdk](https://github.com/modelcontextprotocol/go-sdk) carries th
 
 `upstream.Register(ctx, srv, statusTool, entries...)` connects to external MCP servers and re-exports their tools on a hub server. `pkg/testhub` is built on it.
 
-- **Entry:** `Entry{Name, Command, Args, PassEnv, URL, Disabled}`, with either a command (stdio) or a URL (streamable HTTP). Tools are listed as `<Name>_<tool>`. A tool the server already has is never replaced; the status names the skipped ones.
+- **Entry:** `Entry{Name, Command, Args, PassEnv, URL, Problem, Disabled}`, with either a command (stdio) or a URL (streamable HTTP). Tools are listed as `<Name>_<tool>`. A tool the server already has is never replaced; the status names the skipped ones.
 - **Failures:** `Register` never fails. The status tool gives one line per entry: `ok: N tools`, `disabled`, `unavailable: <why>` or `not answering: <why>` (silent, possibly busy). It pings connected upstreams, so one that stopped later is reported. Credentials and the query of a URL are left out of every message.
 - **Hanging servers:** `Register` returns when its context ends. An entry that has not answered by then is stopped in the background, a stdio child with everything it started (`internal/proctree`), and `Close` waits until that is done.
 - **Failures sent as text:** with `FailurePrefix` set, a text answer that starts with it becomes a tool error. The official Penpot server needs this: it reports a call without a connected browser tab as an ordinary answer.
-- **Environment of a stdio child** (DMCP-47): `PassEnv` names the variables it gets. Nil passes the whole environment of the host, secrets included; an empty list passes nothing. It is an allow list of names, so an entry holds no secret and a new secret of the host is left out without a change. `NodeEnv()` is the list for servers that run through `npx`; `testhub.PlaywrightChild` and `OfficialPenpot()` use it. A proxy address on that list can contain a password.
+- **Environment of a stdio child** (DMCP-47): `PassEnv` names the variables it gets. Nil passes the whole environment of the host, secrets included; an empty list passes nothing. It is an allow list of names, so an entry holds no secret and a new secret of the host is left out without a change. `NodeEnv()` is the list for servers that run through `npx` and `BunEnv()` for `bunx`; `testhub.PlaywrightChild` uses the one of its launcher, `OfficialPenpot()` the first. A proxy address on that list can contain a password.
+- **Known problems** (DMCP-50): a host that already knows why an entry cannot work, such as a missing program, sets `Problem`. The entry is not started and its status line is that text.
 - **Disabled entries** are never contacted or started. `OfficialPenpot()` is one: a host opts in by clearing `Disabled` (ADR 0001).
 - **Limit:** an upstream that was down at the start, or that restarted and lost its session, is not reconnected; the host registers again. Register before calling `mcphttp.Handler`, which does not see tools added later.
+
+## 2d. Launcher of the Playwright server: `pkg/testhub` (DMCP-50)
+
+`PlaywrightOptions.Launcher` is the user's choice, `bun` or `npx`. A missing launcher becomes the child's `Problem`, never a switch to the other one. Without a choice it is Bun when `bunx` is on the PATH, otherwise npx.
+
+- **`bunx` without `--bun`.** The server's program asks for Node.js in its first line, and Playwright supports Node.js, not Bun. Plain `bunx` follows that line when Node.js is on the PATH. Without Node.js, Bun runs the program itself, so a person who only has Bun needs nothing else. `--bun` would run it on Bun everywhere and gains little.
+- **Measured** on 2026-12-26 (macOS, Bun 1.4.5, Node.js 26.13.1, `@playwright/mcp` 0.0.86, packages already downloaded, load average about 37, one run each). Every variant listed the same tools, opened a page and ended by itself:
+
+| | Handshake | First page | Memory of launcher and server |
+|---|---|---|---|
+| `bunx`, server on Node.js | 0.3 s | 1.3 s | 119 MB |
+| `bunx --bun` | 0.9 s | 1.2 s | 93 MB |
+| `bunx`, no Node.js installed | 0.7 s | 1.3 s | 95 MB |
+| `npx -y` | 2.4 s | 0.9 s | 287 MB (npm keeps running) |
+
+- **Environment.** Bun reads the registry, proxy and certificate settings of `NodeEnv()`. `BunEnv()` adds only `BUN_INSTALL` and `BUN_INSTALL_CACHE_DIR`. `BUN_CONFIG_TOKEN` and `BUN_CONFIG_REGISTRY` stay out, because they hold or can hold a credential; a private registry goes into `npm_config_registry` or `~/.bunfig.toml`.
+- **`.env` files.** Bun loads them from the working directory into programs it runs, but not when it stands in for `node`, which is the case here. The integration test starts each launcher in a directory whose `.env` holds a Playwright setting and checks that the server did not read it.
 
 ## 3. Contract drift monitor: `pkg/polyglot/contract`
 

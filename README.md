@@ -24,10 +24,12 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the technical specification
 
 ```bash
 go build ./... && go vet ./... && go test ./... -cover
-go test -tags integration ./pkg/testhub   # starts the pinned @playwright/mcp through npx and opens a local page
+go test -tags integration ./pkg/testhub   # opens a local page with the pinned @playwright/mcp, through bunx and npx; needs Chrome, Bun and Node.js
 ```
 
 The first headless browser launch can take longer than the stdio transport's default 30-second call timeout: hosts call the Playwright tools with a context that carries a longer deadline.
+
+On a very busy machine (load average above 100) a network helper of Chrome can stay behind, idle, after the hub has closed the server. This does not depend on the launcher; the integration test logs the process id.
 
 ### Live tests against Penpot
 
@@ -56,11 +58,28 @@ upstream.Entry{Name: "docs", Command: "npx", Args: []string{"-y", "some-mcp-serv
 	PassEnv: append(upstream.NodeEnv(), "DOCS_API_KEY")} // what npx needs, and this server's own key
 ```
 
-`testhub.PlaywrightChild` passes only `upstream.NodeEnv()` and the location of Playwright's browsers.
+`upstream.BunEnv()` is the list for a server that runs through `bunx`. `testhub.PlaywrightChild` passes only the list of its launcher and the location of Playwright's browsers.
+
+### Bun or npx
+
+The user chooses what starts the Playwright server. A host reads the setting and passes it on:
+
+```go
+launcher, err := testhub.ParseLauncher(setting) // "bun", "npx" or "" (no choice); anything else is an error
+child := testhub.PlaywrightChild(testhub.PlaywrightOptions{OutputDir: dir, Launcher: launcher})
+```
+
+| Setting | Starts the server with |
+|---|---|
+| `bun` | `bunx`; when it is not installed, `testhub_status` says what to install or set, and `npx` is not used instead |
+| `npx` | `npx -y`; when it is not installed, the same the other way round |
+| nothing | `bunx` when it is on the PATH, otherwise `npx -y` |
+
+`PlaywrightOptions.Command` replaces the program, for example with the path of a `bunx` that is not on the PATH. With `bunx` the server runs on Node.js when that is installed, and on Bun otherwise; [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (2d) says why.
 
 ### Upgrading the pinned test servers
 
-`testhub.UpgradeCheck(ctx, nil)` compares each pin in `pkg/testhub/manifest.go` with `npm view <package> version` and reports `latest` and `current` per package. To upgrade, change the version in `manifest.go` and run the integration test.
+`testhub.UpgradeCheck(ctx, nil)` compares each pin in `pkg/testhub/manifest.go` with the latest published version (`bun pm view` when Bun is installed, otherwise `npm view`; pass `launcher.LatestVersion` instead of `nil` for a chosen launcher) and reports `latest` and `current` per package. To upgrade, change the version in `manifest.go` and run the integration test.
 
 See [CHANGELOG.md](CHANGELOG.md) for what each release contains.
 
